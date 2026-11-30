@@ -19,8 +19,11 @@ html.dark .sb{
 .sb-slot:not(.pinned) .sb-rail.exp{box-shadow:var(--sb-shadow)}
 
 .sb-head{display:flex;align-items:center;gap:10px;height:60px;padding:0 20px;flex-shrink:0}
-.sb-logo{width:32px;height:32px;border-radius:9px;background:var(--sb-acc);color:#fff;display:inline-flex;align-items:center;justify-content:center;
-  font-weight:800;font-size:13px;letter-spacing:-.04em;flex-shrink:0}
+.sb-logo{width:32px;height:32px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.sb-logo img{width:32px;height:32px;display:block}
+/* No escuro o azul-marinho do símbolo some no fundo: vai sobre um quadrado branco */
+html.dark .sb-logo{background:#fff}
+html.dark .sb-logo img{width:26px;height:26px}
 .sb-brand{font-weight:700;font-size:14.5px;color:var(--sb-tx);white-space:nowrap;flex:1;letter-spacing:-.01em}
 .sb-iconbtn{width:30px;height:30px;border-radius:8px;border:0;background:none;color:var(--sb-tx3);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
 .sb-iconbtn:hover{background:var(--sb-hover);color:var(--sb-tx)}

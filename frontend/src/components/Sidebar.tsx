@@ -11,6 +11,7 @@ import { useTheme } from '../ThemeContext'
 import { useSinoSlot } from './SinoSlot'
 import { PERCEPTION_STYLE } from '../utils/leadStatus'
 import '../styles/sidebar.css'
+import logoSimbolo from '../assets/logo-o2-simbolo.png'
 
 interface UserInfo { username: string; first_name: string | null; role: string; is_campanha_operador?: boolean }
 interface AgendaAlerts { overdue: number; today: number }
@@ -639,7 +640,7 @@ export default function Sidebar() {
         )}
         <aside className="sb-rail exp mobile" style={{ transform: mobileOpen ? 'translateX(0)' : 'translateX(-105%)' }}>
           <div className="sb-head">
-            <span className="sb-logo">O2</span>
+            <span className="sb-logo"><img src={logoSimbolo} alt="O2 Solution" /></span>
             <span className="sb-brand">O2 Solution</span>
             <button type="button" className="sb-iconbtn" onClick={() => setMobileOpen(false)} aria-label="Fechar menu"><X size={16} /></button>
           </div>
@@ -661,7 +662,7 @@ export default function Sidebar() {
           onMouseLeave={() => setHover(false)}
         >
           <div className="sb-head">
-            <span className="sb-logo">O2</span>
+            <span className="sb-logo"><img src={logoSimbolo} alt="O2 Solution" /></span>
             <span className="sb-brand sb-hide">O2 Solution</span>
             <button
               type="button"
