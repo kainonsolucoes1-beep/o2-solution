@@ -577,17 +577,49 @@ def dashboard_performance(
     for origin, owner_id, status, value_potential, conversion_point, campanha_status, retrabalhado_em, notes, attendant in hoje_leads:
         fonte = _operador_do_lead(origin, owner_id, _owner_names_hoje, _persons, conversion_point, campanha_status, retrabalhado_em, status, attendant)
         hoje_counts[fonte] += 1
-        if (status or "").lower() in _proposta_set:
-            hoje_proposta_valor[fonte] += float(value_potential or 0)
-            cotacao_periodo_qtd += 1
         if is_organico(origin, conversion_point):
             cp = normalize_conversion_point(conversion_point)
             hoje_conv_por_operador[fonte][cp] += 1
         else:
             hoje_bases_por_operador[fonte][_drilldown_base_label(conversion_point, notes)] += 1
+    # Cotação enviada: conta no dia em que o lead foi movido pra proposta
+    # (histórico de status), não no dia em que foi captado -- proposta enviada
+    # hoje pra um lead de ontem entra hoje. Lead movido mais de uma vez no
+    # período conta uma vez só; o valor é o da ficha.
+    def _cotacoes(start, end):
+        ids = [
+            r[0] for r in
+            db.query(LeadStatusHistory.lead_id)
+            .filter(
+                func.lower(LeadStatusHistory.to_status).in_(_proposta_set),
+                LeadStatusHistory.changed_at >= start, LeadStatusHistory.changed_at < end,
+            )
+            .distinct()
+            .all()
+        ]
+        if not ids:
+            return []
+        return (
+            db.query(
+                Lead.origin, Lead.renutricao_owner_id, Lead.status, Lead.value_potential, Lead.conversion_point,
+                Lead.campanha_status, Lead.retrabalhado_em, Lead.attendant,
+            )
+            .filter(Lead.id.in_(ids))
+            .all()
+        )
+
+    cot_hoje = _cotacoes(today_start, today_end)
+    _owner_names_cot = _owner_names(db, {r.renutricao_owner_id for r in cot_hoje if r.renutricao_owner_id})
+    for origin, owner_id, status, value_potential, conversion_point, campanha_status, retrabalhado_em, attendant in cot_hoje:
+        fonte = _operador_do_lead(origin, owner_id, _owner_names_cot, _persons, conversion_point, campanha_status, retrabalhado_em, status, attendant)
+        hoje_proposta_valor[fonte] += float(value_potential or 0)
+        cotacao_periodo_qtd += 1
     captacao_hoje_por_fonte = [
-        {"name": name, "count": count, "propostas_valor": round(hoje_proposta_valor.get(name, 0.0), 2)}
-        for name, count in sorted(hoje_counts.items(), key=lambda kv: kv[1], reverse=True)
+        {"name": name, "count": hoje_counts.get(name, 0), "propostas_valor": round(hoje_proposta_valor.get(name, 0.0), 2)}
+        for name in sorted(
+            set(hoje_counts) | set(hoje_proposta_valor),
+            key=lambda n: (hoje_counts.get(n, 0), hoje_proposta_valor.get(n, 0.0)), reverse=True,
+        )
     ]
     captacao_hoje_origem_por_operador = {
         name: {
@@ -646,11 +678,11 @@ def dashboard_performance(
         ),
     }
 
-    # Cotação enviada no mês: mesma regra do card do dia (leads captados no
-    # período que estão com status de proposta), recortada pelo mês.
-    cotacao_mes_filters = [_s_in(_PROPOSTA), EFFECTIVE_CAPTACAO >= month_start, EFFECTIVE_CAPTACAO < today_end]
-    cotacao_mes_valor = _sum(cotacao_mes_filters)
-    cotacao_mes_qtd = _cnt(cotacao_mes_filters)
+    # Cotação enviada no mês: mesma regra do card do dia (movidos pra proposta
+    # no período), recortada pelo mês.
+    cot_mes = _cotacoes(month_start, today_end)
+    cotacao_mes_valor = sum(float(r.value_potential or 0) for r in cot_mes)
+    cotacao_mes_qtd = len(cot_mes)
 
     # Reuniões virtuais agendadas (pela data em que foram marcadas); um lead
     # reagendado conta uma vez só.

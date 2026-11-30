@@ -312,7 +312,7 @@ export default function Dashboard() {
       spark: isDia ? sparkDia : sparkMes,
     },
     isDia
-      ? { label: 'Cotação enviada', value: fmtBrl(propostasDia), foot: 'leads do dia com cotação enviada' }
+      ? { label: 'Cotação enviada', value: fmtBrl(propostasDia), foot: `leads movidos para proposta ${periodoLabel === 'hoje' ? 'hoje' : 'no período'}` }
       : { label: 'Em carteira', value: fmtBrl(data.valor_carteira), delta: data.vs_carteira, foot: 'vs. mês anterior' },
     {
       label: 'Ticket médio',
