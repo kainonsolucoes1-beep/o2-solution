@@ -145,7 +145,8 @@ html.dark .fv-fr .info .s { color: var(--t); }
 
 /* janela de leads (colunas do Relatório de Leads) */
 .fv-scrim { position: fixed; inset: 0; z-index: 900; background: rgba(15,23,42,.4); display: grid; place-items: center; padding: 24px 16px; }
-.fv-box { width: min(1180px, 100%); max-height: 100%; background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; min-height: 0; box-shadow: 0 30px 60px -20px rgba(0,0,0,.45); }
+.fv-scrim { grid-template-columns: minmax(0, 1fr); }
+.fv-box { min-width: 0; justify-self: center; width: min(1180px, 100%); max-height: 100%; background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; min-height: 0; box-shadow: 0 30px 60px -20px rgba(0,0,0,.45); }
 .fv-bh { padding: 20px 22px 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .fv-bh h2 { margin: 0; font-size: 19px; display: flex; align-items: center; gap: 9px; }
 .fv-bh p { margin: 6px 0 0; color: var(--text-muted); font-size: 13.5px; }
@@ -162,6 +163,21 @@ html.dark .fv-fr .info .s { color: var(--t); }
 .fv-tbl tbody tr:hover, .fv-tbl tbody tr.cur { background: var(--bg-subtle); }
 .fv-tbl th:first-child, .fv-tbl td:first-child { padding-left: 22px; }
 .fv-tbl th:last-child, .fv-tbl td:last-child { padding-right: 22px; }
+/* celular: lista do funil em tela cheia; tabela rola de lado com o nome fixo */
+@media (max-width: 767px) {
+  .fv-scrim { padding: 0; }
+  .fv-box { width: 100%; height: 100%; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top, 0px); }
+  .fv-bh { padding: 14px 16px 10px; }
+  .fv-x { width: 44px; height: 44px; }
+  .fv-search { margin: 0 16px 10px; }
+  .fv-tbl { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .fv-tbl th:first-child, .fv-tbl td:first-child { position: sticky; left: 0; padding-left: 16px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--border); }
+  .fv-tbl th:first-child { z-index: 2; }
+  .fv-tbl td:first-child { z-index: 1; background: var(--bg-card); }
+  .fv-tbl tbody tr:hover td:first-child, .fv-tbl tbody tr.cur td:first-child { background: var(--bg-subtle); }
+  .fv-tbl td { white-space: nowrap; }
+  .fv-bf { padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+}
 .fv-bf { padding: 12px 22px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-subtle); }
 
 @media (prefers-reduced-motion: reduce) { .fv-card, .fv-ring circle, .fv-st, .fv-fr .band, .fv-fr .info, .fv-sw .knob, .fv-sw .knob::after { transition: none; } }
