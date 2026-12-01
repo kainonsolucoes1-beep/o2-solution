@@ -634,7 +634,6 @@ export default function Sidebar() {
           <button type="button" className="sb-menu-btn" onClick={() => setMobileOpen(true)} aria-label="Abrir menu">
             <Menu size={22} />
           </button>
-          <span className="sb-logo"><img src={logoSimbolo} alt="" /></span>
           <span className="sb-brand">O2 SIG</span>
         </header>
         {mobileOpen && (
