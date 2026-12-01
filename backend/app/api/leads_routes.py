@@ -380,7 +380,9 @@ def _report_base_query(
             # renutrição, mostra mesmo assim.
             # Aberto por um clique na Gestão Comercial (estrito), usa o mesmo
             # recorte dela -- só o período -- pra lista bater com o número clicado.
-            if not estrito and renutricao:
+            # Renutrição marcada ou Status escolhido: carteira inteira, perdidos
+            # inclusive (é como a pessoa localiza quem retrabalhar).
+            if not estrito and (renutricao or (status and (needs_own_origin_filter(current_user) or restrict_to_usuario_leads(current_user)))):
                 q = q.filter(or_(date_clause, Lead.is_renutrucao.is_(True)))
             elif not estrito and (needs_own_origin_filter(current_user) or restrict_to_usuario_leads(current_user)):
                 # fila do dia a dia: só a carteira em aberto. Perdido/fechado
