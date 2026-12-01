@@ -155,3 +155,10 @@ html.dark textarea {
   border-color: var(--border-in) !important;
   color-scheme: dark;
 }
+
+/* celular (< 768px): base comum de todas as telas */
+@media (max-width: 767px) {
+  html { -webkit-text-size-adjust: 100%; }
+  /* abaixo de 16px o iPhone dá zoom sozinho ao tocar no campo */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+}
