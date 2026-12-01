@@ -52,6 +52,12 @@ MAX_ATTACHMENT_SIZE = 25 * 1024 * 1024  # 25 MB
 # captação nova. Mesmo critério do Dashboard, Pipeline e KPIs.
 EFFECTIVE_CAPTACAO = func.coalesce(Lead.retrabalhado_em, Lead.created_at)
 
+# Status que saem da fila de renutrição do Relatório (perdido / fechado)
+_FILA_FORA = (
+    "sale_not_performed", "sale not performed",
+    "waiting_billing", "sale_performed", "fechado", "closed", "won", "convertido",
+)
+
 router = APIRouter(prefix="/api/v1", tags=["leads"])
 
 _MODALIDADE_SEM_VALOR = {"não informado", "nao informado", "sem modalidade"}
@@ -374,8 +380,17 @@ def _report_base_query(
             # renutrição, mostra mesmo assim.
             # Aberto por um clique na Gestão Comercial (estrito), usa o mesmo
             # recorte dela -- só o período -- pra lista bater com o número clicado.
-            if not estrito and (renutricao or needs_own_origin_filter(current_user) or restrict_to_usuario_leads(current_user)):
+            if not estrito and renutricao:
                 q = q.filter(or_(date_clause, Lead.is_renutrucao.is_(True)))
+            elif not estrito and (needs_own_origin_filter(current_user) or restrict_to_usuario_leads(current_user)):
+                # fila do dia a dia: só a carteira em aberto. Perdido/fechado
+                # ainda não retrabalhado fica oculto (continua com o dono);
+                # volta na data do retrabalho, na busca ou no filtro Renutrição.
+                _fila_aberta = and_(
+                    Lead.is_renutrucao.is_(True),
+                    func.lower(func.coalesce(Lead.status, "")).notin_(_FILA_FORA),
+                )
+                q = q.filter(or_(date_clause, _fila_aberta))
             else:
                 q = q.filter(date_clause)
         if needs_own_origin_filter(current_user) and estrito:
