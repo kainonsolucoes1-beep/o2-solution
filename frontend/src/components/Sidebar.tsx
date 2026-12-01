@@ -630,11 +630,13 @@ export default function Sidebar() {
       <div className="sb">
         {followupBell}
         {quadro}
-        {!mobileOpen && (
+        <header className="sb-topbar">
           <button type="button" className="sb-menu-btn" onClick={() => setMobileOpen(true)} aria-label="Abrir menu">
-            <Menu size={20} />
+            <Menu size={22} />
           </button>
-        )}
+          <span className="sb-logo"><img src={logoSimbolo} alt="" /></span>
+          <span className="sb-brand">O2 SIG</span>
+        </header>
         {mobileOpen && (
           <div onClick={() => setMobileOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 40 }} />
         )}
@@ -642,7 +644,7 @@ export default function Sidebar() {
           <div className="sb-head">
             <span className="sb-logo"><img src={logoSimbolo} alt="O2 Solution" /></span>
             <span className="sb-brand">O2 Solution</span>
-            <button type="button" className="sb-iconbtn" onClick={() => setMobileOpen(false)} aria-label="Fechar menu"><X size={16} /></button>
+            <button type="button" className="sb-iconbtn" onClick={() => setMobileOpen(false)} aria-label="Fechar menu"><X size={20} /></button>
           </div>
           <nav className="sb-nav">{navBody}</nav>
           {footer}
