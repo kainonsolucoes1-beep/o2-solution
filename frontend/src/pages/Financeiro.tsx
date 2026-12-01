@@ -357,10 +357,10 @@ export default function FinanceiroDashboard() {
   }, [previsaoMes]);
 
   return (
-    <div className="min-h-full w-full bg-[var(--bg-page)] p-8" style={{ background: dark ? undefined : "#EEF1F5" }}>
+    <div className="min-h-full w-full bg-[var(--bg-page)] p-4 md:p-8" style={{ background: dark ? undefined : "#EEF1F5" }}>
       <div className="mx-auto max-w-[1180px]">
         {/* Header */}
-        <div className="mb-6 flex items-end justify-between">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-[22px] font-bold tracking-tight text-[#10142B]">Financeiro</h1>
             <p className="mt-1 text-[13px] text-[#8891AC]">
@@ -381,7 +381,7 @@ export default function FinanceiroDashboard() {
               {periodOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setPeriodOpen(false)} />
-                  <div className="absolute right-0 z-50 mt-2 w-80 rounded-xl border border-[#E4E7EE] bg-white p-4 shadow-lg flex flex-col gap-4">
+                  <div className="absolute right-0 z-50 mt-2 w-80 max-sm:fixed max-sm:inset-x-4 max-sm:top-[72px] max-sm:w-auto max-sm:max-h-[calc(100vh-88px)] max-sm:overflow-y-auto rounded-xl border border-[#E4E7EE] bg-white p-4 shadow-lg flex flex-col gap-4">
                     {/* Busca */}
                     <div>
                       <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#8891AC] mb-1">
@@ -525,7 +525,7 @@ export default function FinanceiroDashboard() {
               </div>
 
               {/* KPI row */}
-              <div className="flex gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:flex">
                 <KpiCard
                   icon={Wallet}
                   eyebrow="Recebido no período"
@@ -551,7 +551,7 @@ export default function FinanceiroDashboard() {
               </div>
 
               {/* Breakdown */}
-              <div className="mt-4 grid grid-cols-2 gap-4">
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="rounded-2xl border border-[#E4E7EE] bg-white p-5">
                   <div className="mb-4 flex items-center gap-2">
                     <Building2 size={15} className="text-[#8891AC]" />
@@ -650,7 +650,7 @@ export default function FinanceiroDashboard() {
         ) : (
           <>
             {/* KPI row */}
-            <div className="flex gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:flex">
               <KpiCard
                 icon={Layers3}
                 eyebrow="Valor do contrato"
@@ -692,7 +692,7 @@ export default function FinanceiroDashboard() {
             </div>
 
             {/* Breakdown */}
-            <div className="mt-4 grid grid-cols-2 gap-4">
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="rounded-2xl border border-[#E4E7EE] bg-white p-5">
                 <div className="mb-4 flex items-center gap-2">
                   <Building2 size={15} className="text-[#8891AC]" />
