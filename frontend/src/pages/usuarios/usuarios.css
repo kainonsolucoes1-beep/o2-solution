@@ -133,3 +133,9 @@
   .us-grid2 { grid-template-columns: 1fr; }
   .us-search { max-width: none; }
 }
+
+/* ── cadastro no painel ───────────────────────────────────────────── */
+.us-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.us-form .full { grid-column: 1 / -1; }
+.us-form h5 { grid-column: 1 / -1; margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--text-3); }
+@media (max-width: 767px) { .us-form { grid-template-columns: 1fr; } }
