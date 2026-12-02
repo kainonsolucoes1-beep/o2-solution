@@ -7,11 +7,11 @@ import {
 import api from '../api'
 import { parseUTC } from '../utils/date'
 import { useTheme } from '../ThemeContext'
-import Accordion from '../components/Accordion'
 import OperadorasEmissaoTab from '../components/OperadorasEmissaoTab'
 import MotivosPerdaTab from '../components/MotivosPerdaTab'
 import ApiDocsTab from '../components/ApiDocsTab'
 import { DocShell, Section, Table, C, type DocToc } from '../components/ApiDocShell'
+import './usuarios/usuarios.css'
 
 // ── Configurações tab ────────────────────────────────────────────────────────
 interface SyncHealth {
@@ -1380,10 +1380,16 @@ function HistoricoAcessoTab() {
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────────
+type UsuariosTabKey = 'pessoas' | 'seguranca' | 'historico' | 'formulario'
+const USUARIOS_TABS: [UsuariosTabKey, string][] = [
+  ['pessoas', 'Pessoas'], ['seguranca', 'Segurança'], ['historico', 'Histórico'], ['formulario', 'Formulário'],
+]
+
 export default function Settings() {
   const { dark } = useTheme()
   const { section } = useParams<{ section: string }>()
   const isUsuarios = section === 'usuarios'
+  const [usTab, setUsTab] = useState<UsuariosTabKey>('pessoas')
   const isOperadoras = section === 'operadoras'
   const isMotivos = section === 'motivos-perda'
 
@@ -1400,19 +1406,16 @@ export default function Settings() {
       </div>
 
       {isUsuarios ? (
-        <div className="flex flex-col" style={{ gap: 10 }}>
-          <Accordion title="Controle de Funcionário" summary="perfis, dados e status de acesso de cada pessoa" defaultOpen>
-            <UsuariosTab />
-          </Accordion>
-          <Accordion title="Controle de acesso" summary="janela de horário dos perfis internos">
-            <ControleAcessoTab />
-          </Accordion>
-          <Accordion title="Histórico de acesso" summary="quem logou, quando, de qual IP e dispositivo">
-            <HistoricoAcessoTab />
-          </Accordion>
-          <Accordion title="Acesso ao formulário" summary="logins usados pelo formulário externo (Gravity Forms)">
-            <FormularioTab />
-          </Accordion>
+        <div>
+          <div className="us-tabs" role="tablist">
+            {USUARIOS_TABS.map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={usTab === k} className={usTab === k ? 'on' : ''} onClick={() => setUsTab(k)}>{label}</button>
+            ))}
+          </div>
+          {usTab === 'pessoas' && <UsuariosTab />}
+          {usTab === 'seguranca' && <ControleAcessoTab />}
+          {usTab === 'historico' && <HistoricoAcessoTab />}
+          {usTab === 'formulario' && <FormularioTab />}
         </div>
       ) : isOperadoras ? (
         <OperadorasEmissaoTab />

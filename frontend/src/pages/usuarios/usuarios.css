@@ -1,0 +1,8 @@
+/* Tela Usuários (Configurações › Usuários) — abas, tabela de pessoas, painel lateral */
+
+.us-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; }
+.us-tabs button { border: 0; background: none; padding: 10px 14px; font-size: 13.5px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: flex; gap: 7px; align-items: center; white-space: nowrap; font-family: inherit; }
+.us-tabs button:hover { color: var(--text-2); }
+.us-tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+.us-tabs .n { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 99px; background: var(--bg-subtle); color: var(--text-muted); }
+.us-tabs .n.w { background: var(--warning-weak); color: var(--warning); }
