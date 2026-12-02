@@ -182,3 +182,10 @@
 .us-cred-l { flex: 1 1 300px; min-width: 0; }
 .us-cred-l label { display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-bottom: 3px; }
 .us-cred-l code { font-size: 12px; color: var(--text-1); overflow-wrap: anywhere; }
+
+/* ── precisa de atenção ───────────────────────────────────────────── */
+.us-attn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); background: var(--warning-weak); border-radius: 10px; margin-bottom: 14px; }
+.us-attn-t { font-size: 12.5px; font-weight: 600; color: var(--warning); padding: 0 4px; }
+.us-attn button { border: 1px solid color-mix(in srgb, var(--warning) 25%, transparent); background: var(--bg-input); border-radius: 99px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; color: var(--text-2); font-family: inherit; }
+.us-attn button b { color: var(--warning); }
+.us-attn button:hover { border-color: var(--warning); }

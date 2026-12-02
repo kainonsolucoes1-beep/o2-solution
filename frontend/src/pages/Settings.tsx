@@ -13,6 +13,7 @@ import PessoasTab from './usuarios/PessoasTab'
 import SegurancaTab from './usuarios/SegurancaTab'
 import HistoricoTab, { type HistFilters } from './usuarios/HistoricoTab'
 import FormularioTab from './usuarios/FormularioTab'
+import AttentionBar, { useAttention } from './usuarios/AttentionBar'
 
 // ── Configurações tab ────────────────────────────────────────────────────────
 interface SyncHealth {
@@ -430,6 +431,9 @@ export default function Settings() {
   const [usHist, setUsHist] = useState<Partial<HistFilters> | undefined>(undefined)
   const openPerson = (id: string) => { setUsOpenId(id); setUsTab('pessoas') }
   const openHistory = (id: string) => { setUsHist({ userId: id, period: '30' }); setUsOpenId(null); setUsTab('historico') }
+  const [usPwOnly, setUsPwOnly] = useState(false)
+  const attention = useAttention(usTab, isUsuarios)
+  const goUsTab = (k: UsuariosTabKey) => { setUsOpenId(null); setUsHist(undefined); setUsPwOnly(false); setUsTab(k) }
   const isOperadoras = section === 'operadoras'
   const isMotivos = section === 'motivos-perda'
 
@@ -447,12 +451,19 @@ export default function Settings() {
 
       {isUsuarios ? (
         <div>
+          <AttentionBar counts={attention}
+            onDevices={() => goUsTab('seguranca')}
+            onPasswords={() => { goUsTab('pessoas'); setUsPwOnly(true) }}
+            onErrors={() => { goUsTab('historico'); setUsHist({ period: '1', onlyErr: true }) }} />
           <div className="us-tabs" role="tablist">
             {USUARIOS_TABS.map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={usTab === k} className={usTab === k ? 'on' : ''} onClick={() => { setUsOpenId(null); setUsHist(undefined); setUsTab(k) }}>{label}</button>
+              <button key={k} role="tab" aria-selected={usTab === k} className={usTab === k ? 'on' : ''} onClick={() => goUsTab(k)}>
+                {label}
+                {k === 'seguranca' && !!attention?.pendentes && <span className="n w">{attention.pendentes}</span>}
+              </button>
             ))}
           </div>
-          {usTab === 'pessoas' && <PessoasTab initialOpenId={usOpenId} onOpenHistory={openHistory} />}
+          {usTab === 'pessoas' && <PessoasTab key={`${usOpenId}-${usPwOnly}`} initialOpenId={usOpenId} initialPwOnly={usPwOnly} onOpenHistory={openHistory} />}
           {usTab === 'seguranca' && <SegurancaTab onOpenPerson={openPerson} />}
           {usTab === 'historico' && <HistoricoTab key={JSON.stringify(usHist ?? {})} initial={usHist} onOpenPerson={openPerson} />}
           {usTab === 'formulario' && <FormularioTab />}
