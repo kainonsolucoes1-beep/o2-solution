@@ -15,7 +15,10 @@ const labelStyle = { fontSize: 12, fontWeight: 600, color: 'var(--text-3b)' } as
 
 type Toast = { msg: string; ok: boolean } | null
 
-export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId: string) => void }) {
+export default function PessoasTab({ onOpenHistory, initialOpenId = null }: {
+  onOpenHistory?: (userId: string) => void
+  initialOpenId?: string | null
+}) {
   const navigate = useNavigate()
   const [users, setUsers]           = useState<UserItem[]>([])
   const [loading, setLoading]       = useState(true)
@@ -38,7 +41,7 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
   const [statusFilter, setStatusFilter] = useState<'todos' | 'ativos' | 'inativos'>('todos')
   const [teamFilter, setTeamFilter] = useState('')
   const [search, setSearch] = useState('')
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(initialOpenId)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
 
