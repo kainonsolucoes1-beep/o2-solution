@@ -39,6 +39,8 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
   const [teamFilter, setTeamFilter] = useState('')
   const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
 
   useEffect(() => {
     if (!localStorage.getItem('token')) { navigate('/login'); return }
@@ -166,6 +168,19 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
     } catch { setToast({ msg: 'Erro ao alterar perfil', ok: false }) }
   }
 
+  async function bulkPatch(body: Record<string, string | boolean>, verb: string) {
+    const ids = Array.from(picked)
+    if (!ids.length) return
+    if (!confirm(`${verb} ${ids.length} pessoa${ids.length > 1 ? 's' : ''}?`)) return
+    setBulkBusy(true)
+    let ok = 0
+    for (const id of ids) {
+      try { const { data } = await api.patch<UserItem>(`/api/v1/admin/users/${id}`, body); mergeUser(data); ok++ } catch { /* segue */ }
+    }
+    setBulkBusy(false); setPicked(new Set())
+    setToast(ok === ids.length ? { msg: `${ok} atualizada${ok > 1 ? 's' : ''}`, ok: true } : { msg: `${ok} de ${ids.length} atualizadas`, ok: false })
+  }
+
   const ativosCount = users.filter(u => u.is_active).length
   const counts = { todos: users.length, ativos: ativosCount, inativos: users.length - ativosCount }
   const teams = Array.from(new Set([...TEAM_OPTIONS, ...users.map(u => u.team).filter((t): t is string => !!t)]))
@@ -182,6 +197,21 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
       {toast && <div className="us-toast" style={{ background: toast.ok ? '#10B981' : '#EF4444' }}>{toast.msg}</div>}
 
       <div className="us-bar">
+        {picked.size > 0 ? (
+          <div className="us-bulk">
+            <b>{picked.size} selecionada{picked.size > 1 ? 's' : ''}</b>
+            <span className="us-spacer" />
+            <select className="us-sel" style={{ height: 30 }} value="" disabled={bulkBusy} aria-label="Trocar equipe"
+              onChange={e => { const v = e.target.value; if (v) bulkPatch({ team: v === '__none' ? '' : v }, `Mover para ${v === '__none' ? 'sem equipe' : v}`) }}>
+              <option value="">Trocar equipe…</option>
+              {teams.map(t => <option key={t} value={t}>{t}</option>)}
+              <option value="__none">Sem equipe</option>
+            </select>
+            <button className="us-btn sm dz" disabled={bulkBusy} onClick={() => bulkPatch({ is_active: false }, 'Desativar')}>Desativar</button>
+            <button className="us-btn sm" disabled={bulkBusy} style={{ color: 'var(--success)' }} onClick={() => bulkPatch({ is_active: true }, 'Reativar')}>Reativar</button>
+            <button className="us-btn sm ghost" disabled={bulkBusy} onClick={() => setPicked(new Set())}>Limpar</button>
+          </div>
+        ) : (<>
         <label className="us-search">
           <Search size={14} style={{ color: 'var(--text-subtle)', flexShrink: 0 }} />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por nome ou e-mail" />
@@ -201,6 +231,7 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
         <button className="us-btn pri" onClick={() => { setOpenId(null); setNewOpen(true); setFormError('') }}>
           <UserPlus size={15} /> Novo usuário
         </button>
+        </>)}
       </div>
 
       {loading ? (
@@ -210,13 +241,21 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
           <div className="us-scroll">
             <table className="us-table">
               <thead>
-                <tr><th>Pessoa</th><th>Perfil</th><th className="us-hide-s">Equipe</th><th className="us-hide-s">Vínculo</th><th>Último acesso</th><th>Status</th></tr>
+                <tr>
+                  <th className="cb"><input type="checkbox" aria-label="Selecionar todos"
+                    checked={filtered.length > 0 && filtered.every(u => picked.has(u.id))}
+                    onChange={e => { const on = e.target.checked; setPicked(p => { const n = new Set(p); filtered.forEach(u => on ? n.add(u.id) : n.delete(u.id)); return n }) }} /></th>
+                  <th>Pessoa</th><th>Perfil</th><th className="us-hide-s">Equipe</th><th className="us-hide-s">Vínculo</th><th>Último acesso</th><th>Status</th></tr>
               </thead>
               <tbody>
                 {filtered.length === 0 ? (
-                  <tr><td colSpan={6} className="us-empty">{users.length === 0 ? 'Nenhum usuário cadastrado.' : 'Ninguém encontrado.'}</td></tr>
+                  <tr><td colSpan={7} className="us-empty">{users.length === 0 ? 'Nenhum usuário cadastrado.' : 'Ninguém encontrado.'}</td></tr>
                 ) : filtered.map(u => (
                   <tr key={u.id} className={`click${u.is_active ? '' : ' off'}${openId === u.id ? ' on' : ''}`} onClick={() => setOpenId(u.id)}>
+                    <td className="cb" onClick={e => e.stopPropagation()}>
+                      <input type="checkbox" aria-label={`Selecionar ${displayName(u)}`} checked={picked.has(u.id)}
+                        onChange={e => { const on = e.target.checked; setPicked(p => { const n = new Set(p); on ? n.add(u.id) : n.delete(u.id); return n }) }} />
+                    </td>
                     <td>
                       <div className="us-who">
                         <Avatar u={u} />

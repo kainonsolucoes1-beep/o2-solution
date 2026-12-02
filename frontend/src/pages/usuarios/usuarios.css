@@ -139,3 +139,7 @@
 .us-form .full { grid-column: 1 / -1; }
 .us-form h5 { grid-column: 1 / -1; margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--text-3); }
 @media (max-width: 767px) { .us-form { grid-template-columns: 1fr; } }
+
+/* ── seleção em lote ──────────────────────────────────────────────── */
+.us-bulk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; padding: 4px 6px 4px 12px; background: var(--accent-weak); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 9px; }
+.us-bulk b { color: var(--accent); font-size: 13px; }
