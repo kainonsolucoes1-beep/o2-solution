@@ -20,6 +20,7 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
   const [users, setUsers]           = useState<UserItem[]>([])
   const [loading, setLoading]       = useState(true)
   const [showModal, setShowModal]   = useState(false)
+  const [newOpen, setNewOpen]       = useState(false)
   const [form, setForm]             = useState(EMPTY_FORM)
   const [saving, setSaving]         = useState(false)
   const [formError, setFormError]   = useState('')
@@ -71,7 +72,9 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
       const payload = { ...form, birth_date: form.birth_date || null, hire_date: form.hire_date || null }
       const { data } = await api.post<UserCreatedResponse>('/api/v1/admin/users', payload)
       setUsers(u => [...u, data]); setForm(EMPTY_FORM)
+      setNewOpen(false)
       setCreatedCreds({ username: data.username, password: data.temp_password })
+      setShowModal(true)
     } catch (err: any) {
       setFormError(err.response?.data?.detail ?? 'Erro ao criar usuário.')
     } finally { setSaving(false) }
@@ -195,7 +198,7 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
           {teams.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
         <span className="us-spacer" />
-        <button className="us-btn pri" onClick={() => { setShowModal(true); setFormError(''); setCreatedCreds(null) }}>
+        <button className="us-btn pri" onClick={() => { setOpenId(null); setNewOpen(true); setFormError('') }}>
           <UserPlus size={15} /> Novo usuário
         </button>
       </div>
@@ -350,10 +353,61 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
         </div>
       )}
 
-      {showModal && (
-        <div className="us-modal-wrap" onClick={() => { if (!createdCreds) setShowModal(false) }}>
+      {newOpen && (
+        <div className="us-drawer-wrap" onClick={() => setNewOpen(false)}>
+          <aside className="us-drawer" aria-label="Novo usuário" onClick={e => e.stopPropagation()}
+            onKeyDown={e => { if (e.key === 'Escape') setNewOpen(false) }}>
+            <div className="us-drawer-top">
+              <span>Cadastro</span>
+              <button className="us-btn ghost" onClick={() => setNewOpen(false)} aria-label="Fechar"><X size={16} /></button>
+            </div>
+            <div className="us-drawer-body">
+              <div className="us-fh" style={{ paddingBottom: 4 }}><div className="us-fh-nm">Novo usuário</div></div>
+              <div className="us-form">
+                <NField label="Nome" full value={form.first_name} onChange={v => setForm(f => ({ ...f, first_name: v }))} placeholder="Nome da pessoa" autoFocus />
+                <NField label="E-mail *" type="email" value={form.email} onChange={v => setForm(f => ({ ...f, email: v }))} placeholder="nome@o2solution.com.br" />
+                <NField label="Username *" value={form.username} onChange={v => setForm(f => ({ ...f, username: v }))} placeholder="username" />
+                <h5>Vínculo e acesso</h5>
+                <div className="us-field">
+                  <label style={labelStyle} htmlFor="nu-role">Perfil</label>
+                  <select id="nu-role" value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))} style={inputStyle}>
+                    {ROLE_OPTIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </div>
+                <div className="us-field">
+                  <label style={labelStyle} htmlFor="nu-team">Equipe</label>
+                  <select id="nu-team" value={form.team} onChange={e => setForm(f => ({ ...f, team: e.target.value }))} style={inputStyle}>
+                    <option value="">Nenhuma</option>
+                    {TEAM_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+                <div className="us-field">
+                  <label style={labelStyle} htmlFor="nu-ct">Vínculo</label>
+                  <select id="nu-ct" value={form.contract_type} onChange={e => setForm(f => ({ ...f, contract_type: e.target.value }))} style={inputStyle}>
+                    <option value="clt">CLT — janela 9h–18h</option>
+                    <option value="estagiario">Estagiário — janela 9h–16h</option>
+                  </select>
+                </div>
+                <NField label="Data de início" type="date" value={form.hire_date} onChange={v => setForm(f => ({ ...f, hire_date: v }))} />
+                <h5>Dados pessoais</h5>
+                <NField label="Telefone" value={form.phone} onChange={v => setForm(f => ({ ...f, phone: v }))} placeholder="(00) 00000-0000" />
+                <NField label="CPF" value={form.cpf} onChange={v => setForm(f => ({ ...f, cpf: v }))} placeholder="000.000.000-00" />
+                <NField label="Data de nascimento" type="date" value={form.birth_date} onChange={v => setForm(f => ({ ...f, birth_date: v }))} />
+              </div>
+              {formError && <p style={{ fontSize: 13, color: '#EF4444', margin: '14px 0 0' }}>{formError}</p>}
+            </div>
+            <div className="us-drawer-foot">
+              <button className="us-btn" onClick={() => setNewOpen(false)}>Cancelar</button>
+              <button className="us-btn pri" onClick={handleCreate} disabled={saving}>{saving ? 'Criando...' : 'Criar e gerar senha'}</button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {showModal && createdCreds && (
+        <div className="us-modal-wrap">
           <div className="us-modal" onClick={e => e.stopPropagation()}>
-            {createdCreds ? (
+            {(
               <>
                 <div className="us-modal-h"><span>{createdCreds.reset ? 'Senha redefinida' : 'Usuário criado'}</span></div>
                 <div className="us-modal-b" style={{ gap: 12 }}>
@@ -369,80 +423,6 @@ export default function PessoasTab({ onOpenHistory }: { onOpenHistory?: (userId:
                       {credsCopied ? <><Check size={13} /> Copiado</> : <><Copy size={13} /> Copiar</>}
                     </button>
                     <button className="us-btn pri" onClick={closeCredsReveal}>Concluir</button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="us-modal-h">
-                  <span>Novo usuário</span>
-                  <button onClick={() => setShowModal(false)} aria-label="Fechar"><X size={18} /></button>
-                </div>
-                <div className="us-modal-b">
-                  {[
-                    { label: 'Nome', field: 'first_name', type: 'text', placeholder: 'Nome do usuário' },
-                    { label: 'Email *', field: 'email', type: 'email', placeholder: 'email@empresa.com' },
-                    { label: 'Username *', field: 'username', type: 'text', placeholder: 'username' },
-                  ].map(({ label, field, type, placeholder }) => (
-                    <div key={field} className="us-field">
-                      <label style={labelStyle}>{label}</label>
-                      <input type={type} placeholder={placeholder} value={form[field as keyof typeof form]}
-                        onChange={e => setForm(f => ({ ...f, [field]: e.target.value }))} style={inputStyle} />
-                    </div>
-                  ))}
-                  <div className="us-field">
-                    <label style={labelStyle}>Perfil</label>
-                    <select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))} style={inputStyle}>
-                      {ROLE_OPTIONS.map(r => <option key={r} value={r}>{r}</option>)}
-                    </select>
-                  </div>
-                  <div className="us-field">
-                    <label style={labelStyle}>Vínculo</label>
-                    <select value={form.contract_type} onChange={e => setForm(f => ({ ...f, contract_type: e.target.value }))} style={inputStyle}>
-                      <option value="clt">CLT — janela 9h–18h</option>
-                      <option value="estagiario">Estagiário — janela 9h–16h</option>
-                    </select>
-                  </div>
-                  {form.role === 'supervisor' && (
-                    <div className="us-field">
-                      <label style={labelStyle}>Equipe</label>
-                      <select value={form.team} onChange={e => setForm(f => ({ ...f, team: e.target.value }))} style={inputStyle}>
-                        <option value="">Nenhuma</option>
-                        {TEAM_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
-                      </select>
-                    </div>
-                  )}
-                  <div className="us-modal-sec">
-                    <span className="us-modal-sec-t">Dados pessoais</span>
-                    <div className="us-grid2">
-                      {[
-                        { label: 'Telefone', field: 'phone', placeholder: '(00) 00000-0000' },
-                        { label: 'CPF', field: 'cpf', placeholder: '000.000.000-00' },
-                      ].map(({ label, field, placeholder }) => (
-                        <div key={field} className="us-field">
-                          <label style={labelStyle}>{label}</label>
-                          <input type="text" placeholder={placeholder} value={form[field as keyof typeof form]}
-                            onChange={e => setForm(f => ({ ...f, [field]: e.target.value }))} style={inputStyle} />
-                        </div>
-                      ))}
-                    </div>
-                    <div className="us-grid2">
-                      {[
-                        { label: 'Data de nascimento', field: 'birth_date' },
-                        { label: 'Data de início', field: 'hire_date' },
-                      ].map(({ label, field }) => (
-                        <div key={field} className="us-field">
-                          <label style={labelStyle}>{label}</label>
-                          <input type="date" value={form[field as keyof typeof form]}
-                            onChange={e => setForm(f => ({ ...f, [field]: e.target.value }))} style={inputStyle} />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  {formError && <p style={{ fontSize: 13, color: '#EF4444', margin: 0 }}>{formError}</p>}
-                  <div className="us-modal-f">
-                    <button className="us-btn" onClick={() => setShowModal(false)}>Cancelar</button>
-                    <button className="us-btn pri" onClick={handleCreate} disabled={saving}>{saving ? 'Criando...' : 'Criar usuário'}</button>
                   </div>
                 </div>
               </>
@@ -645,6 +625,17 @@ function UserDrawer({ user, onClose, onEdit, onResetPassword, onToggleActive, on
           </div>
         </div>
       </aside>
+    </div>
+  )
+}
+
+function NField({ label, value, onChange, type = 'text', placeholder, full, autoFocus }: {
+  label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string; full?: boolean; autoFocus?: boolean
+}) {
+  return (
+    <div className={`us-field${full ? ' full' : ''}`}>
+      <label style={labelStyle}>{label}</label>
+      <input type={type} value={value} placeholder={placeholder} autoFocus={autoFocus} onChange={e => onChange(e.target.value)} style={inputStyle} />
     </div>
   )
 }
