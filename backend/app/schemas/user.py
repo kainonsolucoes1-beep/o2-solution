@@ -108,6 +108,8 @@ class UserAdminResponse(BaseModel):
     acesso_externo_liberado: bool = False
     is_campanha_operador: bool = False
     pode_editar_scripts: bool = False
+    # último login bem-sucedido (preenchido só na listagem de /admin/users)
+    last_login_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
