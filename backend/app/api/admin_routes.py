@@ -663,7 +663,7 @@ def list_trusted_devices(
     _require_admin(current_user)
     from app.models.trusted_device import TrustedDevice
     rows = (
-        db.query(TrustedDevice, User.first_name, User.username)
+        db.query(TrustedDevice, User.first_name, User.username, User.is_active)
         .join(User, User.id == TrustedDevice.user_id)
         .order_by(TrustedDevice.approved.asc(), TrustedDevice.last_seen_at.desc().nullslast())
         .all()
@@ -671,6 +671,8 @@ def list_trusted_devices(
     return [
         {
             "id": str(d.id),
+            "user_id": str(d.user_id),
+            "user_active": bool(ativo),
             "usuario": fn or un,
             "label": d.label,
             "approved": d.approved,
@@ -678,7 +680,7 @@ def list_trusted_devices(
             "last_seen_at": d.last_seen_at.isoformat() if d.last_seen_at else None,
             "created_at": d.created_at.isoformat() if d.created_at else None,
         }
-        for d, fn, un in rows
+        for d, fn, un, ativo in rows
     ]
 
 
