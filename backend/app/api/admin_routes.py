@@ -721,13 +721,17 @@ def revoke_trusted_device(
 
 @router.get("/login-events")
 def list_login_events(
-    limit: int = Query(60, ge=1, le=300),
+    limit: int = Query(60, ge=1, le=500),
     only_new: bool = Query(False, description="só logins de IP novo pro usuário"),
+    only_failed: bool = Query(False, description="só tentativas que falharam"),
+    user_id: str | None = Query(None),
+    days: int | None = Query(None, ge=1, le=90, description="só os últimos N dias"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Histórico de acesso — quem logou, quando, de qual IP e dispositivo."""
     _require_admin(current_user)
+    from datetime import datetime, timedelta
     q = (
         db.query(LoginEvent, User.first_name, User.username)
         .outerjoin(User, User.id == LoginEvent.user_id)
@@ -735,10 +739,17 @@ def list_login_events(
     )
     if only_new:
         q = q.filter(LoginEvent.new_ip.is_(True), LoginEvent.success.is_(True))
+    if only_failed:
+        q = q.filter(LoginEvent.success.is_(False))
+    if user_id:
+        q = q.filter(LoginEvent.user_id == user_id)
+    if days:
+        q = q.filter(LoginEvent.created_at >= datetime.utcnow() - timedelta(days=days))
     rows = q.limit(limit).all()
     return [
         {
             "id": str(ev.id),
+            "user_id": str(ev.user_id) if ev.user_id else None,
             "nome": fn or un or ev.email_tried or "—",
             "email": ev.email_tried,
             "success": ev.success,
