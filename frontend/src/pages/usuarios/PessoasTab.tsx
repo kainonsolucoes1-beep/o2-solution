@@ -15,10 +15,12 @@ const labelStyle = { fontSize: 12, fontWeight: 600, color: 'var(--text-3b)' } as
 
 type Toast = { msg: string; ok: boolean } | null
 
-export default function PessoasTab({ onOpenHistory, initialOpenId = null }: {
+export default function PessoasTab({ onOpenHistory, initialOpenId = null, initialPwOnly = false }: {
   onOpenHistory?: (userId: string) => void
   initialOpenId?: string | null
+  initialPwOnly?: boolean
 }) {
+  const [pwOnly, setPwOnly] = useState(initialPwOnly)
   const navigate = useNavigate()
   const [users, setUsers]           = useState<UserItem[]>([])
   const [loading, setLoading]       = useState(true)
@@ -191,6 +193,7 @@ export default function PessoasTab({ onOpenHistory, initialOpenId = null }: {
   const filtered = users
     .filter(u => statusFilter === 'ativos' ? u.is_active : statusFilter === 'inativos' ? !u.is_active : true)
     .filter(u => !teamFilter || u.team === teamFilter)
+    .filter(u => !pwOnly || (u.is_active && u.must_change_password))
     .filter(u => !q || (u.first_name ?? '').toLowerCase().includes(q) || u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
     .sort((a, b) => Number(b.is_active) - Number(a.is_active) || displayName(a).localeCompare(displayName(b), 'pt-BR'))
   const opened = users.find(u => u.id === openId) ?? null
@@ -230,6 +233,7 @@ export default function PessoasTab({ onOpenHistory, initialOpenId = null }: {
           <option value="">Todas as equipes</option>
           {teams.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
+        {pwOnly && <button className="us-chip on" onClick={() => setPwOnly(false)} aria-label="Tirar filtro de senha pendente">Senha pendente ✕</button>}
         <span className="us-spacer" />
         <button className="us-btn pri" onClick={() => { setOpenId(null); setNewOpen(true); setFormError('') }}>
           <UserPlus size={15} /> Novo usuário
