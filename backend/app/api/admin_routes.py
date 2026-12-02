@@ -489,7 +489,17 @@ def list_users(
     # não pode gerenciar contas, só ler quem existe.
     if current_user.role not in ("admin", "coordenador"):
         raise HTTPException(status_code=403, detail="Acesso restrito a administradores")
-    return db.query(User).order_by(User.created_at.asc()).all()
+    from sqlalchemy import func as sqlfunc
+    users = db.query(User).order_by(User.created_at.asc()).all()
+    last = dict(
+        db.query(LoginEvent.user_id, sqlfunc.max(LoginEvent.created_at))
+        .filter(LoginEvent.success.is_(True), LoginEvent.user_id.isnot(None))
+        .group_by(LoginEvent.user_id)
+        .all()
+    )
+    for u in users:
+        u.last_login_at = last.get(u.id)
+    return users
 
 
 @router.post("/users", response_model=UserAdminCreateResponse, status_code=201)
