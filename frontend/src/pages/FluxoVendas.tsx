@@ -130,14 +130,14 @@ export default function FluxoVendas() {
   // Analítico: só os perfis de can_see_financials (o backend também bloqueia)
   const fin = ['admin', 'diretor', 'financeiro', 'coordenador'].includes(role)
   const ana = fin && sp.get('vista') === 'analitico'
-  // no Analítico: "Toda a equipe" (op=*), "Todo o período" (mes=todos) e 12 meses
+  // "Todo o período" (mes=todos) nas duas vistas; no Analítico também "Toda a equipe" (op=*) e 12 meses
   const meses = useMemo(() => ultimosMeses(ana ? 12 : 3), [ana])
   // quem não é operador (admin/diretor/supervisor) abre no 1º operador da lista, não no próprio nome
   const padrao = !agentesOk ? '' : (role !== 'usuario' && agentes[0]) || me
   const opUrl = sp.get('op') || padrao
   const op = !ana && opUrl === '*' ? me : opUrl
   const mesUrl = sp.get('mes') || ''
-  const mes = (ana && mesUrl === 'todos') || meses.includes(mesUrl) ? mesUrl : meses[0]
+  const mes = mesUrl === 'todos' || meses.includes(mesUrl) ? mesUrl : meses[0]
 
   useEffect(() => {
     api.get<{ first_name: string | null; username: string; role: string }>('/api/v1/auth/me')
@@ -169,9 +169,8 @@ export default function FluxoVendas() {
     p.set(campo, valor)
     if (campo === 'op') p.set('mes', mes)
     if (campo === 'vista' && valor !== 'analitico') {
-      // fora do Analítico, "Toda a equipe"/"Todo o período" voltam pro padrão
+      // fora do Analítico, "Toda a equipe" volta pro padrão
       if (p.get('op') === '*') p.delete('op')
-      if (p.get('mes') === 'todos') p.delete('mes')
     }
     navigate(`/fluxo-vendas?${p.toString()}`, { replace: true })
   }
@@ -201,7 +200,7 @@ export default function FluxoVendas() {
             <div className="fv-pick">
               <label htmlFor="fv-mes">Mês de referência</label>
               <select id="fv-mes" value={mes} onChange={e => trocar('mes', e.target.value)}>
-                {ana && <option value="todos">Todo o período</option>}
+                <option value="todos">Todo o período</option>
                 {meses.map(m => <option key={m} value={m}>{mesNome(m)}</option>)}
               </select>
             </div>
@@ -224,7 +223,7 @@ export default function FluxoVendas() {
           : erro ? <div className="fv-empty">{erro}</div>
           : loading || !data ? <div className="fv-empty">Carregando…</div>
           : <>
-              <Corpo data={data} onAbrir={setAberto} extras={extras} />
+              <Corpo data={data} onAbrir={setAberto} extras={extras} todo={data.mes === 'todos'} />
               <Secao id="perdas" titulo="Por que perdemos" resumo={resumoPerdas(data.atual)}><Perdas data={data} /></Secao>
               <Secao id="pauta" titulo="Pauta da reunião" resumo={resumoPauta(pauta(data.leads))}><Pauta data={data} onStatusChanged={() => carregar(true)} /></Secao>
             </>}
@@ -242,8 +241,12 @@ export default function FluxoVendas() {
   )
 }
 
-function Corpo({ data, onAbrir, extras }: { data: FluxoData; onAbrir: (c: CardDef) => void; extras: boolean }) {
+function Corpo({ data, onAbrir, extras, todo }: { data: FluxoData; onAbrir: (c: CardDef) => void; extras: boolean; todo: boolean }) {
   const { atual, anterior, meta, encerrado } = data
+  // todo o período: no lugar da meta (mensal), a conversão de tudo que já foi decidido
+  const f = atual.fluxo
+  const ganhos = f.pago.qtd + f.esteira.qtd
+  const decididos = ganhos + f.cancelado.qtd
   const emReais = meta?.tipo === 'clt'
   const fmtMeta = (n: number) => (emReais ? brl0(n) : `${Math.round(n).toLocaleString('pt-BR')} captações`)
   const R = 96, C = 2 * Math.PI * R
@@ -261,6 +264,27 @@ function Corpo({ data, onAbrir, extras }: { data: FluxoData; onAbrir: (c: CardDe
     <>
       <div className="fv-lay">
         <aside className="fv-goal">
+          {todo ? (
+            <>
+              <h3>Todo o período</h3>
+              <div className="fv-ring" title="Vendidos (pagos + em esteira) ÷ (vendidos + cancelados); leads em aberto não entram">
+                <svg viewBox="0 0 220 220" aria-hidden="true">
+                  <circle className="bg" cx="110" cy="110" r={R} />
+                  <circle className="real" cx="110" cy="110" r={R} strokeDasharray={C} strokeDashoffset={pronto && decididos ? C * (1 - ganhos / decididos) : C} />
+                </svg>
+                <div className="in">
+                  <b>{pct(ganhos, decididos)}%</b>
+                  <small>de conversão</small>
+                </div>
+              </div>
+              <dl>
+                <div><dt>Leads captados</dt><dd>{atual.captacoes.toLocaleString('pt-BR')}</dd></div>
+                <div><dt><span className="fv-dot" style={{ '--c': 'var(--success)' } as React.CSSProperties} />Vendidos</dt><dd>{ganhos} · {brl0(f.pago.valor + f.esteira.valor)}</dd></div>
+                <div><dt>Cancelados</dt><dd>{f.cancelado.qtd}</dd></div>
+                <div><dt>Em aberto</dt><dd>{atual.captacoes - decididos}</dd></div>
+              </dl>
+            </>
+          ) : <>
           <h3>Meta de {mesCurto(data.mes)} <span className="fv-tag">{encerrado ? 'mês fechado' : `dia ${data.dia} de ${data.dias_mes}`}</span></h3>
           {!meta ? (
             <div className="fv-note">Sem meta cadastrada para {data.operador} neste mês. Cadastre em Financeiro → Metas.</div>
@@ -294,6 +318,7 @@ function Corpo({ data, onAbrir, extras }: { data: FluxoData; onAbrir: (c: CardDe
               </div>
             </>
           )}
+          </>}
         </aside>
 
         <div className="fv-col">
@@ -308,7 +333,7 @@ function Corpo({ data, onAbrir, extras }: { data: FluxoData; onAbrir: (c: CardDe
                     <span className="v"><small>R$</small>{brl2(x.valor)}</span>
                     {extras && <>
                       <span className="l">{x.qtd} {leadsTxt(x.qtd)} · {d.pill}</span>
-                      <span className="l"><Delta cur={x.valor} prev={anterior.fluxo[d.id].valor} bom={d.bom} mesAnt={data.mes_anterior} /></span>
+                      {!todo && <span className="l"><Delta cur={x.valor} prev={anterior.fluxo[d.id].valor} bom={d.bom} mesAnt={data.mes_anterior} /></span>}
                     </>}
                   </button>
                 )
@@ -362,14 +387,15 @@ const DICA_PERDA: Record<string, string> = {
 }
 function resumoPerdas(r: Resumo) {
   const tot = Object.values(r.motivos).reduce((s, n) => s + n, 0)
-  if (!tot) return 'nenhum cancelado no mês'
+  if (!tot) return 'nenhum cancelado'
   const top = Object.entries(r.motivos).sort((a, b) => b[1] - a[1])[0][0]
   return `${tot} ${tot === 1 ? 'cancelado' : 'cancelados'} · ${top} lidera`
 }
 function Perdas({ data }: { data: FluxoData }) {
   const cur = data.atual.motivos, prev = data.anterior.motivos
   const tot = Object.values(cur).reduce((s, n) => s + n, 0)
-  if (!tot) return <div className="fv-pempty">Nenhum cancelado neste mês.</div>
+  const todo = data.mes === 'todos'
+  if (!tot) return <div className="fv-pempty">Nenhum cancelado {todo ? 'no período' : 'neste mês'}.</div>
   const max = Math.max(...Object.values(cur))
   const lista = Array.from(new Set([...Object.keys(cur), ...Object.keys(prev)])).sort((a, b) => (cur[b] || 0) - (cur[a] || 0))
   const top = lista[0]
@@ -381,12 +407,12 @@ function Perdas({ data }: { data: FluxoData }) {
           <div key={k} className="fv-motr">
             <span className="nm" title={k}>{k}</span>
             <span className="tr"><i style={{ width: `${max ? (n / max) * 100 : 0}%` }} /></span>
-            <span className="q"><b>{n}</b> {d === 0 ? <span className="fv-delta fv-flat">=</span> : <span className={`fv-delta ${d > 0 ? 'fv-bad' : 'fv-good'}`}>{d > 0 ? '▲' : '▼'}{Math.abs(d)}</span>}</span>
+            <span className="q"><b>{n}</b> {todo ? null : d === 0 ? <span className="fv-delta fv-flat">=</span> : <span className={`fv-delta ${d > 0 ? 'fv-bad' : 'fv-good'}`}>{d > 0 ? '▲' : '▼'}{Math.abs(d)}</span>}</span>
           </div>
         )
       })}
       <div className="fv-verdict">
-        <b>{top} lidera</b> ({cur[top]} de {tot}){DICA_PERDA[top] ? `: ${DICA_PERDA[top]}` : '.'} <span style={{ color: 'var(--text-subtle)' }}>Setas = vs {mesCurto(data.mes_anterior)}.</span>
+        <b>{top} lidera</b> ({cur[top]} de {tot}){DICA_PERDA[top] ? `: ${DICA_PERDA[top]}` : '.'} {!todo && <span style={{ color: 'var(--text-subtle)' }}>Setas = vs {mesCurto(data.mes_anterior)}.</span>}
       </div>
     </div>
   )
@@ -518,7 +544,7 @@ function LeadsModal({ card, data, onClose, onStatusChanged }: { card: CardDef; d
         <div className="fv-bh">
           <div>
             <h2 id="fv-mt"><span className="fv-dot" style={{ '--c': card.color } as React.CSSProperties} />{card.label} · {data.operador}</h2>
-            <p>{soma.length} {leadsTxt(soma.length)} · {brl0(total)} · captados em {mesNome(data.mes)}</p>
+            <p>{soma.length} {leadsTxt(soma.length)} · {brl0(total)} · {data.mes === 'todos' ? 'todo o período' : `captados em ${mesNome(data.mes)}`}</p>
           </div>
           <button className="fv-x" onClick={onClose} aria-label="Fechar"><X size={16} /></button>
         </div>

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.auth_routes import get_current_user
@@ -1385,7 +1385,9 @@ def fluxo_vendas(
         raise HTTPException(status_code=400, detail="Informe o operador.")
 
     nb = now_br()
-    year, mon = _parse_month(month) if month else (nb.year, nb.month)
+    # "todos" = todo o periodo: todos os leads do operador, sem meta e sem comparacao
+    todo = month == "todos"
+    year, mon = _parse_month(month) if month and not todo else (nb.year, nb.month)
     if (year, mon) > (nb.year, nb.month):
         year, mon = nb.year, nb.month
     prev_year, prev_mon = (year, mon - 1) if mon > 1 else (year - 1, 12)
@@ -1395,6 +1397,8 @@ def fluxo_vendas(
     clause = agent_leads_clause(db, parts, [u.id for u in matched_users])
 
     def _do_mes(y: int, m: int, cols):
+        if todo:
+            return db.query(*cols, literal(True).label("captado"), literal(True).label("vendido_mes")).filter(clause).all()
         # leads captados no mes + vendas (emissao) do mes, mesmo que captadas antes
         ini, fim = br_month_utc_range(y, m)
         captado = and_(EFFECTIVE_CAPTACAO >= ini, EFFECTIVE_CAPTACAO < fim)
@@ -1403,7 +1407,7 @@ def fluxo_vendas(
             .filter(clause, or_(captado, vendido)).all()
 
     resumo_cols = (Lead.status, Lead.perception, Lead.value_potential, Lead.receita_data_venda, Lead.lost_reason)
-    anterior = _fluxo_resumo(_do_mes(prev_year, prev_mon, resumo_cols))
+    anterior = _fluxo_resumo([] if todo else _do_mes(prev_year, prev_mon, resumo_cols))
     rows = _do_mes(year, mon, (
         Lead.id, Lead.name, Lead.email, Lead.phone, Lead.attendant, Lead.origin, Lead.conversion_point,
         Lead.status, Lead.perception, Lead.value_potential, Lead.operadoras_enviadas, Lead.modalidade,
@@ -1435,7 +1439,7 @@ def fluxo_vendas(
         meta_row = db.query(SdrMeta).filter(func.lower(SdrMeta.nome) == p.lower()).first()
         if meta_row:
             break
-    if meta_row:
+    if meta_row and not todo:
         tipo, meta_valor = meta_do_mes(db, meta_row, year, mon)
         def _prog(res):
             return res["fluxo"]["pago"]["valor"] if tipo == "clt" else float(res["captacoes"])
@@ -1483,7 +1487,7 @@ def fluxo_vendas(
 
     return {
         "operador": parts[0],
-        "mes": f"{year}-{mon:02d}",
+        "mes": "todos" if todo else f"{year}-{mon:02d}",
         "mes_anterior": f"{prev_year}-{prev_mon:02d}",
         "encerrado": encerrado,
         "dia": nb.day if not encerrado else monthrange(year, mon)[1],
