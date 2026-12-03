@@ -243,9 +243,10 @@ export default function FluxoVendas() {
 
 function Corpo({ data, onAbrir, extras, todo }: { data: FluxoData; onAbrir: (c: CardDef) => void; extras: boolean; todo: boolean }) {
   const { atual, anterior, meta, encerrado } = data
-  // todo o período: no lugar da meta (mensal), a conversão de tudo que já foi decidido
+  // todo o período: no lugar da meta (mensal), a conversão de tudo que já foi decidido.
+  // Em emissão ainda é incerto: não conta como vendido, fica em aberto.
   const f = atual.fluxo
-  const ganhos = f.pago.qtd + f.esteira.qtd
+  const ganhos = f.pago.qtd
   const decididos = ganhos + f.cancelado.qtd
   const emReais = meta?.tipo === 'clt'
   const fmtMeta = (n: number) => (emReais ? brl0(n) : `${Math.round(n).toLocaleString('pt-BR')} captações`)
@@ -267,7 +268,7 @@ function Corpo({ data, onAbrir, extras, todo }: { data: FluxoData; onAbrir: (c: 
           {todo ? (
             <>
               <h3>Todo o período</h3>
-              <div className="fv-ring" title="Vendidos (pagos + em esteira) ÷ (vendidos + cancelados); leads em aberto não entram">
+              <div className="fv-ring" title="Pagos ÷ (pagos + cancelados); leads em aberto e em emissão não entram">
                 <svg viewBox="0 0 220 220" aria-hidden="true">
                   <circle className="bg" cx="110" cy="110" r={R} />
                   <circle className="real" cx="110" cy="110" r={R} strokeDasharray={C} strokeDashoffset={pronto && decididos ? C * (1 - ganhos / decididos) : C} />
@@ -279,7 +280,7 @@ function Corpo({ data, onAbrir, extras, todo }: { data: FluxoData; onAbrir: (c: 
               </div>
               <dl>
                 <div><dt>Leads captados</dt><dd>{atual.captacoes.toLocaleString('pt-BR')}</dd></div>
-                <div><dt><span className="fv-dot" style={{ '--c': 'var(--success)' } as React.CSSProperties} />Vendidos</dt><dd>{ganhos} · {brl0(f.pago.valor + f.esteira.valor)}</dd></div>
+                <div><dt><span className="fv-dot" style={{ '--c': 'var(--success)' } as React.CSSProperties} />Vendidos</dt><dd>{ganhos} · {brl0(f.pago.valor)}</dd></div>
                 <div><dt>Cancelados</dt><dd>{f.cancelado.qtd}</dd></div>
                 <div><dt>Em aberto</dt><dd>{atual.captacoes - decididos}</dd></div>
               </dl>
