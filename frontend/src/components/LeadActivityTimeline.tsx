@@ -1,11 +1,14 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Activity, StickyNote, CalendarClock, Pencil, X } from 'lucide-react'
+import { Activity, ArrowRight, StickyNote, CalendarClock, Pencil, Repeat, X } from 'lucide-react'
 import { statusLabel } from '../utils/statusLabel'
+import { useTheme } from '../ThemeContext'
 import { fmtDate, fmtDuration } from '../utils/leadFormat'
 import { statusColor } from '../utils/leadStatus'
 import type { ActivityEvent, ActivityFilter, Me } from '../pages/LeadDetailPage'
 
 const FILTERS: ActivityFilter[] = ['Todos', 'Status', 'Notas']
+// rosa do "Agendado" na Agenda (tom do texto muda no escuro p/ manter contraste)
+const RESCH_BG = 'color-mix(in srgb, #EC4899 16%, var(--bg-card, #fff))'
 
 export default function LeadActivityTimeline({
   isAdmin, savingRealign, onRealignHistory,
@@ -33,6 +36,8 @@ export default function LeadActivityTimeline({
   locked?: boolean
   lostReason?: string | null
 }) {
+  const { dark } = useTheme()
+  const RESCH = dark ? '#F9A8D4' : '#BE185D'
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
   const [editDraft, setEditDraft] = useState('')
 
@@ -193,13 +198,18 @@ export default function LeadActivityTimeline({
               if (ev.kind === 'note') {
                 const canEdit = !locked && !!me && (me.id === ev.userId || isAdmin || isCoordenador)
                 const isEditingThis = editingNoteId === ev.id
+                // anotação gravada pelo arrastar da Agenda (rota /reschedule)
+                const resch = /^Reagendado de (\S+ \S+) para (\S+ \S+)\n([\s\S]*)$/.exec(ev.content)
                 return (
                   <div key={`n-${i}`} style={rowStyle}>
-                    {rail('var(--bg-subtle)', <StickyNote size={15} color="var(--text-3b)" strokeWidth={2.25} />)}
+                    {resch
+                      ? rail(RESCH_BG, <Repeat size={15} color={RESCH} strokeWidth={2.25} />)
+                      : rail('var(--bg-subtle)', <StickyNote size={15} color="var(--text-3b)" strokeWidth={2.25} />)}
                     <div style={cardStyle}>
                       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-                        <div style={{ fontSize: 13, color: 'var(--text-2)' }}>
-                          <b style={{ color: 'var(--text-1)', fontWeight: 700 }}>{ev.by}</b> adicionou uma nota
+                        <div style={{ fontSize: 13, color: 'var(--text-2)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          {resch && <span style={{ fontSize: 11.5, fontWeight: 800, color: RESCH, background: RESCH_BG, borderRadius: 999, padding: '1px 9px' }}>Reagendado</span>}
+                          <span><b style={{ color: 'var(--text-1)', fontWeight: 700 }}>{ev.by}</b> {resch ? 'reagendou o retorno' : 'adicionou uma nota'}</span>
                         </div>
                         {canEdit && !isEditingThis && (
                           <button
@@ -242,9 +252,18 @@ export default function LeadActivityTimeline({
                           </div>
                         </div>
                       ) : (
-                        <p style={{ fontSize: 13, color: 'var(--text-2)', margin: '6px 0 0', lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: 'var(--bg-subtle)', borderRadius: 8, padding: '9px 12px' }}>
-                          {ev.content}
-                        </p>
+                        <>
+                          {resch && (
+                            <div style={{ fontSize: 13, marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span style={{ color: 'var(--text-subtle)', textDecoration: 'line-through' }}>{resch[1]}</span>
+                              <ArrowRight size={13} color="var(--text-subtle)" aria-hidden />
+                              <b style={{ color: 'var(--text-1)', fontWeight: 700 }}>{resch[2]}</b>
+                            </div>
+                          )}
+                          <p style={{ fontSize: 13, color: 'var(--text-2)', margin: '6px 0 0', lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: 'var(--bg-subtle)', borderRadius: 8, padding: '9px 12px' }}>
+                            {resch ? resch[3] : ev.content}
+                          </p>
+                        </>
                       )}
                       <div style={{ fontSize: 11, color: 'var(--text-subtle)', marginTop: 5, display: 'flex', alignItems: 'center', gap: 6 }}>
                         {fmtDate(ev.at)}
