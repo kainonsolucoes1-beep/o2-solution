@@ -360,6 +360,12 @@ class ScheduleCreateRequest(BaseModel):
     tipo: Optional[str] = None  # "virtual" ou vazio
 
 
+class RescheduleRequest(BaseModel):
+    schedule_id: UUID  # agendamento que foi arrastado na Agenda
+    scheduled_at: datetime
+    note: str  # obrigatória
+
+
 class ScheduleItem(BaseModel):
     id: UUID
     scheduled_at: datetime
