@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowRight, Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import api from '../api'
 import { parseUTC } from '../utils/date'
 import { statusLabel } from '../utils/statusLabel'
@@ -90,6 +90,25 @@ function fmtTime(iso: string) {
 }
 const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, var(--bg-card, #fff))`
 const hourOf = (it: AgendaItem) => new Date(parseUTC(it.scheduled_at)).getHours()
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const HATCH = 'repeating-linear-gradient(135deg, var(--bg-subtle) 0 6px, transparent 6px 12px)'
+
+// Arrastar pra reagendar (04/12/2026): Dia/Semana = dia + hora da linha (mantém
+// os minutos); Mês = só o dia. Nunca para trás.
+function targetFor(it: AgendaItem, day: Date, hour: number | null) {
+  const cur = new Date(parseUTC(it.scheduled_at))
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour ?? cur.getHours(), cur.getMinutes())
+}
+function fmtShort(d: Date) {
+  return `${WEEKDAYS[d.getDay()].toLowerCase()} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+function localDate(date: string, time: string) {
+  const [y, m, d] = date.split('-').map(Number)
+  const [h, mi] = time.split(':').map(Number)
+  return new Date(y, (m || 1) - 1, d || 1, h || 0, mi || 0)
+}
+
+type Reschedule = { item: AgendaItem; date: string; time: string; note: string; tried: boolean; saving: boolean; error: string }
 
 type View = 'dia' | 'semana' | 'mes'
 const VIEWS: { key: View; label: string }[] = [
@@ -109,6 +128,18 @@ export default function Agenda() {
   const [atendente, setAtendente] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [now, setNow] = useState(() => Date.now())
+  const [drag, setDrag] = useState<AgendaItem | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
+  const [resch, setResch] = useState<Reschedule | null>(null)
+  const [toast, setToast] = useState<{ id: string; text: string } | null>(null)
+  const [reload, setReload] = useState(0)
+  const silentReload = useRef(false)
+
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 8000)
+    return () => clearTimeout(t)
+  }, [toast])
 
   // linha do "agora" e marcação de vencido acompanham o relógio
   useEffect(() => {
@@ -122,13 +153,17 @@ export default function Agenda() {
     let cancelled = false
     const from = view === 'dia' ? ref : view === 'semana' ? weekStart : new Date(ref.getFullYear(), ref.getMonth(), 1)
     const to = view === 'dia' ? ref : view === 'semana' ? addDays(weekStart, 6) : new Date(ref.getFullYear(), ref.getMonth() + 1, 0)
-    setLoading(true)
-    setExpanded(new Set())
+    // recarga depois de reagendar não pisca o "Carregando…" nem fecha o "Ver mais"
+    if (!silentReload.current) {
+      setLoading(true)
+      setExpanded(new Set())
+    }
+    silentReload.current = false
     api.get<{ items: AgendaItem[] }>('/api/v1/agenda', { params: { date_from: dateKey(from), date_to: dateKey(to) } })
       .then(r => { if (!cancelled) setItems(r.data.items) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [view, ref, weekStart])
+  }, [view, ref, weekStart, reload])
 
   const toggleCell = (key: string) => setExpanded(prev => {
     const n = new Set(prev)
@@ -155,6 +190,85 @@ export default function Agenda() {
   const today = new Date(now)
   const todayKey = dateKey(today)
   const isOverdue = (it: AgendaItem) => parseUTC(it.scheduled_at) < now
+
+  function startDrag(it: AgendaItem, e: React.DragEvent) {
+    e.dataTransfer.setData('text/plain', it.schedule_id)
+    e.dataTransfer.effectAllowed = 'move'
+    // fora do dragstart: re-render no mesmo tick cancela o arraste no Chrome
+    setTimeout(() => setDrag(it), 0)
+  }
+  function endDrag() {
+    setDrag(null)
+    setHover(null)
+  }
+  // célula que recebe o bloco arrastado (hour null = visão Mês, mantém o horário)
+  function dropZone(day: Date, hour: number | null, cellKey: string) {
+    if (!drag) return { handlers: {}, style: {} as React.CSSProperties, label: '' }
+    const dragged = drag
+    const tg = targetFor(dragged, day, hour)
+    const past = tg.getTime() <= Date.now()
+    const ok = !past && tg.getTime() !== parseUTC(dragged.scheduled_at)
+    const over = ok && hover === cellKey
+    return {
+      handlers: {
+        onDragOver: (e: React.DragEvent) => {
+          if (ok) {
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'move'
+          }
+          if (hover !== cellKey) setHover(cellKey)
+        },
+        onDrop: (e: React.DragEvent) => {
+          e.preventDefault()
+          if (ok) setResch({ item: dragged, date: dateKey(tg), time: `${pad2(tg.getHours())}:${pad2(tg.getMinutes())}`, note: '', tried: false, saving: false, error: '' })
+          endDrag()
+        },
+      },
+      style: (past
+        ? { background: HATCH }
+        : over ? { background: tint(TODAY_BLUE, 10), outline: `2px dashed ${TODAY_BLUE}`, outlineOffset: -3 } : {}) as React.CSSProperties,
+      label: over ? `Soltar · ${fmtShort(tg)}` : '',
+    }
+  }
+  function dropLabel(label: string) {
+    return label ? (
+      <span style={{ alignSelf: 'flex-start', fontSize: 11, fontWeight: 700, color: '#fff', background: TODAY_BLUE, borderRadius: 6, padding: '2px 7px', position: 'relative', zIndex: 4 }}>{label}</span>
+    ) : null
+  }
+  // prévia tracejada de onde o lead vai ficar enquanto a janela está aberta
+  const reschTarget = resch ? localDate(resch.date, resch.time) : null
+  function ghost(k: string, hour: number | null) {
+    if (!resch || !reschTarget || reschTarget.getTime() <= now || dateKey(reschTarget) !== k) return null
+    if (hour !== null && reschTarget.getHours() !== hour) return null
+    const c = dotColor(resch.item.status)
+    return (
+      <div key="ghost" style={{ borderRadius: 7, borderLeft: `3px solid ${c}`, outline: `2px dashed ${c}`, outlineOffset: -2, padding: '5px 8px', fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', position: 'relative', zIndex: 3 }}>
+        <b style={{ color: c, fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{resch.time}</b>{' '}{resch.item.name}
+      </div>
+    )
+  }
+
+  async function saveResch() {
+    if (!resch) return
+    const tg = localDate(resch.date, resch.time)
+    if (!resch.note.trim() || tg.getTime() <= Date.now()) {
+      setResch({ ...resch, tried: true })
+      return
+    }
+    setResch({ ...resch, saving: true, error: '' })
+    try {
+      const r = await api.post<{ scheduled_at: string }>(`/api/v1/leads/${resch.item.id}/reschedule`, {
+        schedule_id: resch.item.schedule_id, scheduled_at: tg.toISOString(), note: resch.note.trim(),
+      })
+      setToast({ id: resch.item.id, text: `${resch.item.name} reagendado para ${fmtShort(new Date(parseUTC(r.data.scheduled_at)))}` })
+      setResch(null)
+      silentReload.current = true
+      setReload(n => n + 1)
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
+      setResch(s => s && { ...s, saving: false, error: typeof detail === 'string' ? detail : 'Não foi possível reagendar. Tente de novo.' })
+    }
+  }
 
   // colunas da grade por hora: Dia = 1; Semana = seg–sex + sáb/dom se tiverem agendamento
   const cols = useMemo(() => {
@@ -210,17 +324,22 @@ export default function Agenda() {
   function block(it: AgendaItem) {
     const c = dotColor(it.status)
     const late = isOverdue(it)
+    const moving = drag?.schedule_id === it.schedule_id || resch?.item.schedule_id === it.schedule_id
     return (
       <button
         key={it.schedule_id}
+        draggable
+        onDragStart={e => startDrag(it, e)}
+        onDragEnd={endDrag}
         onClick={() => navigate(`/leads/${it.id}`)}
         title={`${statusLabel(it.status)}${late ? ' · vencido' : ''} · ${it.name}${it.attendant ? ` · ${it.attendant}` : ''}`}
         style={{
           display: 'block', width: '100%', minWidth: 0, borderRadius: 7, border: 'none', borderLeft: `3px solid ${c}`,
           background: tint(c, dark ? 24 : 14), color: 'var(--text-1)', textAlign: 'left',
-          padding: '5px 8px', cursor: 'pointer', overflow: 'hidden', position: 'relative', zIndex: 3,
+          padding: '5px 8px', cursor: 'grab', overflow: 'hidden', position: 'relative', zIndex: 3,
           fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap', textOverflow: 'ellipsis',
           outline: late ? `1.5px dashed ${OVERDUE}` : undefined, outlineOffset: -1.5,
+          opacity: moving ? 0.4 : 1,
         }}
       >
         {/* horário na cor do status (vencido continua em vermelho) */}
@@ -308,16 +427,21 @@ export default function Agenda() {
                   const k = dateKey(d)
                   const isToday = k === todayKey
                   const list = (byDay[k] ?? []).filter(it => hourOf(it) === h)
+                  const dz = dropZone(d, h, `${k}-${h}`)
                   return (
                     <div
                       key={k}
+                      {...dz.handlers}
                       style={{
                         position: 'relative', borderLeft: line, minHeight: ROW_MIN, padding: 4, minWidth: 0,
                         display: 'flex', flexDirection: 'column', gap: 3,
                         background: isToday ? tint(TODAY_BLUE, 4) : undefined,
+                        ...dz.style,
                       }}
                     >
                       {cellList(`${k}-${h}`, list)}
+                      {ghost(k, h)}
+                      {dropLabel(dz.label)}
                       {/* linha do agora fica por baixo dos blocos (não corta o texto) */}
                       {isToday && nowHour === h && (
                         <div style={{ position: 'absolute', left: 0, right: 0, top: `${(today.getMinutes() / 60) * 100}%`, height: 2, background: TODAY_BLUE, zIndex: 1, pointerEvents: 'none' }}>
@@ -352,14 +476,17 @@ export default function Agenda() {
               const list = k ? (byDay[k] ?? []) : []
               const isToday = k === todayKey
               const late = list.filter(isOverdue).length
+              const dz = day && k ? dropZone(day, null, `m-${k}`) : null
               return (
                 <div
                   key={di}
+                  {...dz?.handlers}
                   style={{
                     minHeight: 120, padding: 6, minWidth: 0, borderLeft: di ? line : 'none',
                     display: 'flex', flexDirection: 'column', gap: 3,
                     background: !day ? 'var(--bg-hover)' : isToday ? tint(TODAY_BLUE, 4) : undefined,
                     opacity: !day ? 0.4 : 1,
+                    ...dz?.style,
                   }}
                 >
                   {day && (
@@ -379,6 +506,8 @@ export default function Agenda() {
                     </button>
                   )}
                   {cellList(`m-${k}`, list)}
+                  {k && ghost(k, null)}
+                  {dz && dropLabel(dz.label)}
                 </div>
               )
             })}
@@ -449,9 +578,82 @@ export default function Agenda() {
             <span style={{ width: 14, height: 10, borderRadius: 3, border: `1.5px dashed ${OVERDUE}` }} />
             Vencido (horário já passou)
           </div>
-          <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--text-subtle)' }}>Clique no dia para abri-lo na visão Dia</span>
+          <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--text-subtle)' }}>Arraste um agendamento para reagendar · clique no dia para abri-lo na visão Dia</span>
         </div>
       </div>
+
+      {resch && (() => {
+        const from = new Date(parseUTC(resch.item.scheduled_at))
+        const tg = localDate(resch.date, resch.time)
+        const past = !resch.date || !resch.time || tg.getTime() <= now
+        const noteEmpty = !resch.note.trim()
+        const blocked = past || noteEmpty || resch.saving
+        const field: React.CSSProperties = { height: 36, boxSizing: 'border-box', borderRadius: 8, border: `1px solid ${past ? OVERDUE : 'var(--border)'}`, background: 'var(--bg-input)', color: 'var(--text-1)', padding: '0 8px', fontSize: 13, fontFamily: 'inherit' }
+        const err: React.CSSProperties = { margin: 0, fontSize: 12, color: OVERDUE, fontWeight: 600 }
+        return (
+          <div
+            onClick={e => { if (e.target === e.currentTarget && !resch.saving) setResch(null) }}
+            style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(10,14,20,.45)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '12vh 16px 16px' }}
+          >
+            <div role="dialog" aria-modal="true" aria-labelledby="resch-title" style={{ width: 470, maxWidth: '100%', background: 'var(--bg-card, #fff)', border: '1px solid var(--border)', borderRadius: 14, boxShadow: '0 20px 50px rgba(0,0,0,.28)', overflow: 'hidden' }}>
+              <div style={{ padding: '18px 20px 12px', borderBottom: '1px solid var(--border)' }}>
+                <h2 id="resch-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--text-1)' }}>Reagendar lead</h2>
+                <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>{resch.item.name}{resch.item.attendant ? ` · ${resch.item.attendant}` : ''}</p>
+              </div>
+              <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 20px minmax(0, 1.3fr)', alignItems: 'end', gap: 8 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)' }}>De</span>
+                    <div style={{ height: 36, boxSizing: 'border-box', display: 'flex', alignItems: 'center', padding: '0 10px', borderRadius: 8, background: 'var(--bg-subtle)', fontSize: 13, color: 'var(--text-muted)', textDecoration: 'line-through', whiteSpace: 'nowrap' }}>{fmtShort(from)}</div>
+                  </div>
+                  <ArrowRight size={18} color="var(--text-muted)" style={{ marginBottom: 9 }} aria-hidden />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)' }}>Para</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input type="date" aria-label="Nova data" min={todayKey} value={resch.date} onChange={e => setResch({ ...resch, date: e.target.value })} style={{ ...field, flex: 1, minWidth: 0 }} />
+                      <input type="time" aria-label="Novo horário" value={resch.time} onChange={e => setResch({ ...resch, time: e.target.value })} style={{ ...field, width: 92 }} />
+                    </div>
+                  </div>
+                </div>
+                {from.getTime() < now && <p style={err}>Este agendamento estava vencido.</p>}
+                {past && <p style={err}>Escolha uma data e hora a partir de agora. Não é possível reagendar para trás.</p>}
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  <span>Anotação do reagendamento <span style={{ color: OVERDUE }}>*</span></span>
+                  <textarea
+                    autoFocus
+                    rows={4}
+                    value={resch.note}
+                    onChange={e => setResch({ ...resch, note: e.target.value })}
+                    placeholder="Ex.: cliente pediu para falar na quinta, depois do almoço"
+                    style={{ resize: 'vertical', borderRadius: 8, border: `1px solid ${resch.tried && noteEmpty ? OVERDUE : 'var(--border)'}`, background: 'var(--bg-input)', color: 'var(--text-1)', padding: '8px 10px', fontSize: 13, fontWeight: 400, lineHeight: 1.45, fontFamily: 'inherit' }}
+                  />
+                </label>
+                {resch.tried && noteEmpty && <p style={err}>A anotação é obrigatória para reagendar.</p>}
+                {resch.error && <p style={err}>{resch.error}</p>}
+              </div>
+              <div style={{ padding: '12px 20px 16px', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button onClick={() => setResch(null)} disabled={resch.saving} style={{ fontSize: 13, fontWeight: 600, padding: '8px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-input)', color: 'var(--text-1)', cursor: 'pointer' }}>Cancelar</button>
+                <button
+                  onClick={saveResch}
+                  aria-disabled={blocked}
+                  style={{ fontSize: 13, fontWeight: 700, padding: '8px 16px', borderRadius: 8, border: 'none', background: blocked ? 'var(--bg-subtle)' : TODAY_BLUE, color: blocked ? 'var(--text-muted)' : '#fff', cursor: blocked ? 'not-allowed' : 'pointer' }}
+                >
+                  {resch.saving ? 'Salvando…' : 'Salvar reagendamento'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
+      {toast && (
+        <div role="status" style={{ position: 'fixed', left: '50%', bottom: 28, transform: 'translateX(-50%)', zIndex: 1000, display: 'flex', alignItems: 'center', gap: 14, background: '#111827', color: '#F9FAFB', borderRadius: 10, padding: '10px 12px 10px 16px', boxShadow: '0 10px 30px rgba(0,0,0,.3)', fontSize: 13, maxWidth: 'calc(100vw - 32px)' }}>
+          <Check size={16} color="#34D399" strokeWidth={2.5} aria-hidden />
+          <span>{toast.text}</span>
+          <button onClick={() => navigate(`/leads/${toast.id}`)} style={{ border: 'none', background: TODAY_BLUE, color: '#fff', fontWeight: 700, fontSize: 12.5, borderRadius: 7, padding: '6px 10px', cursor: 'pointer', whiteSpace: 'nowrap' }}>Ver na ficha</button>
+          <button onClick={() => setToast(null)} aria-label="Fechar aviso" style={{ border: 'none', background: 'transparent', color: '#9CA3AF', cursor: 'pointer', padding: 4, display: 'flex' }}><X size={14} strokeWidth={2.5} /></button>
+        </div>
+      )}
     </main>
   )
 }
