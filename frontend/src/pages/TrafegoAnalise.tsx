@@ -40,25 +40,16 @@ const ETAPAS: { k: keyof Camp; nome: string; dica: string }[] = [
   { k: 'vendas', nome: 'Vendas', dica: 'Emitida, fechada ou com data de venda.' },
 ]
 
-// mesmas cores de status da Agenda
-const STATUS: { k: string; cor: string; tinta?: string }[] = [
-  { k: 'Novo', cor: '#3B82F6', tinta: '#fff' },
-  { k: 'Em atendimento, sem cotação', cor: '#EC4899', tinta: '#fff' },
-  { k: 'Proposta enviada', cor: '#F59E0B', tinta: '#1f1f1f' },
-  { k: 'Retorno após a cotação', cor: 'color-mix(in srgb, #F59E0B 45%, transparent)' },
-  { k: 'Venda', cor: '#059669', tinta: '#fff' },
-  { k: 'Cancelado', cor: '#EF4444', tinta: '#fff' },
+// um tom de azul que escurece conforme o lead avança; cancelado cinza, venda verde
+const STATUS: { k: string; cor: string; tinta: string }[] = [
+  { k: 'Novo', cor: '#DBEAFE', tinta: '#1E3A8A' },
+  { k: 'Em atendimento, sem cotação', cor: '#93C5FD', tinta: '#1E3A8A' },
+  { k: 'Proposta enviada', cor: '#2563EB', tinta: '#fff' },
+  { k: 'Retorno após a cotação', cor: '#1E3A8A', tinta: '#fff' },
+  { k: 'Venda', cor: '#047857', tinta: '#fff' },
+  { k: 'Cancelado', cor: '#CBD5E1', tinta: '#1F2937' },
 ]
-
-const GRUPOS: { g: string; nome: string; cor: string }[] = [
-  { g: 'Contato', nome: 'Contato (não atende, sumiu, número errado)', cor: 'var(--warm)' },
-  { g: 'Preço, rede e carência', nome: 'Preço, rede e carência', cor: 'var(--coldp)' },
-  { g: 'Decisão do cliente', nome: 'Decisão do cliente', cor: 'var(--cold)' },
-  { g: 'Perfil do lead', nome: 'Perfil do lead', cor: 'var(--none)' },
-  { g: 'Concorrência', nome: 'Concorrência', cor: 'var(--text-subtle)' },
-  { g: 'Nosso atendimento', nome: 'Nosso atendimento', cor: 'var(--danger)' },
-]
-const corGrupo = (g: string) => GRUPOS.find(x => x.g === g)?.cor ?? 'var(--none)'
+const MAX_CAUSAS = 6 // por fase; o resto vira "Outros"
 const FASES = ['Antes da cotação', 'Após a cotação']
 
 function Dica({ t }: { t?: string }) {
@@ -117,9 +108,18 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const camps = data.campanhas
   const t = data.total
   const nCanc = (f: string) => data.cancelamentos.filter(c => c.fase === f).reduce((s, c) => s + c.total, 0)
-  const nGrupo = (f: string, g: string) => data.cancelamentos.filter(c => c.fase === f && c.grupo === g).reduce((s, c) => s + c.total, 0)
+  const maior = [...data.cancelamentos].sort((a, b) => b.total - a.total)[0]
+  const maxCausa = Math.max(1, ...data.cancelamentos.map(c => c.total))
+  const detCamps = (pc: Record<string, number>) => camps.filter(x => pc[x.nome]).sort((a, b) => pc[b.nome] - pc[a.nome]).map(x => `${nomeCurto(x.nome)} ${pc[x.nome]}`).join(' · ')
+  // causas da fase, em ordem; acima de MAX_CAUSAS junta a cauda em "Outros"
+  const causasDa = (f: string) => {
+    const rows = data.cancelamentos.filter(c => c.fase === f).sort((a, b) => b.total - a.total)
+      .map(c => ({ nome: c.causa, n: c.total, det: detCamps(c.por_campanha) }))
+    if (rows.length <= MAX_CAUSAS) return rows
+    const resto = rows.slice(MAX_CAUSAS - 1)
+    return [...rows.slice(0, MAX_CAUSAS - 1), { nome: 'Outros', n: resto.reduce((s, r) => s + r.n, 0), det: resto.map(r => `${r.nome} ${r.n}`).join(' · ') }]
+  }
   const nunca = data.esforco['Nunca conseguimos falar']
-  const gruposUsados = GRUPOS.filter(x => data.cancelamentos.some(c => c.grupo === x.g))
 
   return (
     <div className="ta" style={{ opacity: loading ? 0.6 : 1 }}>
@@ -162,81 +162,62 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
         </div>
       </section>
 
-      {/* 3 · Por que cancelaram */}
-      {t.cancelados > 0 && (
-        <section className="tp-panel ta-sec" aria-labelledby="ta-canc">
-          <div className="ta-head"><h2 id="ta-canc">Por que cancelaram<Dica t="Motivo da ficha quando é específico. Quando é genérico (Sem retorno, Declinou, Sem interesse), a causa é lida nas anotações da atendente." /></h2></div>
-          <p className="ta-lede">
-            {nCanc(FASES[0]) > 0 && <>Antes da cotação, <b>{nGrupo(FASES[0], 'Contato')} de {nCanc(FASES[0])}</b> foram por contato. </>}
-            {nCanc(FASES[1]) > 0 && <>Depois da cotação, <b>{nGrupo(FASES[1], 'Preço, rede e carência')} de {nCanc(FASES[1])}</b> foram por preço, rede ou carência.</>}
-          </p>
-          <div className="ta-leg">{gruposUsados.map(x => <span key={x.g}><i style={{ background: x.cor }} />{x.nome}</span>)}</div>
-          <div className="ta-cgrid">
-            {FASES.map(f => {
-              const rows = data.cancelamentos.filter(c => c.fase === f)
-              const tot = rows.reduce((s, c) => s + c.total, 0)
-              const max = Math.max(1, ...rows.map(c => c.total))
-              return (
-                <div className="ta-cbox" key={f}>
-                  <h3>{f} <span className="tp-muted">· {nf(tot)}</span></h3>
-                  {rows.length === 0 ? <p className="tp-muted tp-small">Nenhum cancelamento.</p> : rows.map(c => {
-                    const det = camps.filter(x => c.por_campanha[x.nome]).map(x => `${nomeCurto(x.nome)}: ${c.por_campanha[x.nome]}`).join(' · ')
-                    return (
-                      <div className="ta-cr" key={c.causa} title={det}>
-                        <span className="cl">{c.causa}</span>
-                        <span className="ct"><span className="cb" style={{ width: `${(c.total / max) * 100}%`, background: corGrupo(c.grupo) }} /></span>
-                        <span className="cv"><b>{nf(c.total)}</b> · {pctDe(c.total, tot)}</span>
-                      </div>
-                    )
-                  })}
-                  {f === FASES[0] && nunca && <p className="ta-nota">Nunca conseguimos falar: média de {nf(nunca.media_tentativas, 1)} tentativas em {nf(nunca.media_dias, 1)} dias</p>}
-                </div>
-              )
-            })}
-          </div>
-          <details className="ta-det">
-            <summary>Ver por campanha</summary>
-            <div className="ta-tw">
-              <table className="ta-tcanc">
-                <thead><tr><th scope="col">Causa</th>{camps.map(c => <th scope="col" key={c.nome}>{nomeCurto(c.nome)}</th>)}<th scope="col" className="tot">Total</th></tr></thead>
-                {FASES.map(f => (
-                  <tbody key={f}>
-                    <tr className="fase"><th scope="rowgroup" colSpan={camps.length + 2}>{f}</th></tr>
-                    {data.cancelamentos.filter(c => c.fase === f).map(c => (
-                      <tr key={c.causa}>
-                        <th scope="row"><i style={{ background: corGrupo(c.grupo) }} />{c.causa}</th>
-                        {camps.map(x => <td key={x.nome}>{c.por_campanha[x.nome] ? nf(c.por_campanha[x.nome]) : '–'}</td>)}
-                        <td className="tot">{nf(c.total)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                ))}
-              </table>
-            </div>
-          </details>
-        </section>
-      )}
-
-      {/* 4 · Onde os leads estão hoje */}
+      {/* 3 · Onde os leads estão hoje */}
       <section className="tp-panel ta-sec" aria-labelledby="ta-status">
-        <div className="ta-head"><h2 id="ta-status">Onde os leads estão hoje<Dica t="Status atual na ficha. Quem recebeu cotação e voltou para Agendado aparece como Retorno após a cotação." /></h2></div>
-        <div className="ta-leg">{STATUS.map(s => <span key={s.k}><i style={{ background: s.cor }} />{s.k}</span>)}</div>
+        <div className="ta-head">
+          <h2 id="ta-status">Onde os leads estão hoje<Dica t="Status atual na ficha. Quem recebeu cotação e voltou para Agendado aparece como Retorno após a cotação." /></h2>
+          <div className="ta-leg">{STATUS.map(s => <span key={s.k}><i style={{ background: s.cor }} />{s.k} <b>{nf(t.status[s.k] ?? 0)}</b></span>)}</div>
+        </div>
         <div className="ta-st">
-          {[...camps, t].map(c => (
+          {[t, ...camps].map(c => (
             <div className={`ta-sr${c === t ? ' tot' : ''}`} key={c.nome}>
-              <span className="sl">{c === t ? 'Todas' : nomeCurto(c.nome)} <span className="tp-muted">({nf(c.leads)})</span></span>
-              <span className="sb" role="img" aria-label={`${nomeCurto(c.nome)}: ${STATUS.map(s => `${s.k} ${c.status[s.k] ?? 0}`).join(', ')}`}>
+              <span className="sl">{c === t ? 'Todas' : nomeCurto(c.nome)}</span>
+              <span className="sb" role="img" aria-label={`${c === t ? 'Todas' : nomeCurto(c.nome)}: ${STATUS.map(s => `${s.k} ${c.status[s.k] ?? 0}`).join(', ')}`}>
                 {STATUS.map(s => {
                   const n = c.status[s.k] ?? 0
                   if (!n) return null
                   const p = (n / c.leads) * 100
-                  return <span key={s.k} style={{ width: `${p}%`, background: s.cor, color: s.tinta ?? 'var(--text-1)' }} title={`${s.k}: ${n} (${nf(p)}%)`}>{p >= 9 ? `${nf(p)}%` : ''}</span>
+                  return <span key={s.k} style={{ width: `${p}%`, background: s.cor, color: s.tinta }} title={`${s.k}: ${n} (${nf(p)}%)`}>{p >= 6 ? nf(n) : ''}</span>
                 })}
               </span>
+              <span className="sn">{nf(c.leads)}</span>
             </div>
           ))}
         </div>
       </section>
+
+      {/* 4 · Por que cancelaram */}
+      {t.cancelados > 0 && (
+        <section className="tp-panel ta-sec" aria-labelledby="ta-canc">
+          <div className="ta-head ta-head-col">
+            <h2 id="ta-canc">Por que cancelaram<Dica t="Motivo da ficha quando é específico. Quando é genérico (Sem retorno, Declinou, Sem interesse), a causa é lida nas anotações da atendente." /></h2>
+            <p className="ta-lede">
+              {nf(t.cancelados)} cancelados: {nf(nCanc(FASES[0]))} antes da cotação e {nf(nCanc(FASES[1]))} depois.
+              {maior && <> A maior causa: {maior.causa} ({nf(maior.total)}).</>}
+            </p>
+          </div>
+          <div className="ta-cgrid">
+            {FASES.map(f => {
+              const rows = causasDa(f)
+              const tot = nCanc(f)
+              return (
+                <div className="ta-cbox" key={f}>
+                  <h3><span>{f}</span><span className="n">{nf(tot)}</span></h3>
+                  {rows.length === 0 ? <p className="tp-muted tp-small">Nenhum cancelamento.</p> : rows.map((c, i) => (
+                    <div className="ta-cr" key={c.nome}>
+                      <span className="cl">{c.nome}</span>
+                      <span className="cv"><b>{nf(c.n)}</b> {pctDe(c.n, tot)}</span>
+                      <span className="ct"><span className={`cb${i === 0 ? ' top' : ''}`} style={{ width: `${(c.n / maxCausa) * 100}%` }} /></span>
+                      <span className="cd">{c.det}</span>
+                    </div>
+                  ))}
+                  {f === FASES[0] && nunca && nunca.leads > 0 && <p className="ta-nota">Nunca conseguimos falar: média de {nf(nunca.media_tentativas, 1)} tentativas em {nf(nunca.media_dias, 1)} dias</p>}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
       <style>{CSS}</style>
     </div>
   )
@@ -275,36 +256,35 @@ const CSS = `
 .ta thead th:first-child,.ta tbody th{text-align:left}
 .ta td{text-align:right;font-size:14px}
 .ta .tot{background:var(--bg-subtle);font-weight:600}
-.ta-lede{margin:0 0 12px;font-size:14px;color:var(--text-2)}
-.ta-lede b{color:var(--text-1);font-weight:600}
-.ta-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--text-muted);margin-bottom:12px}
-.ta-leg i,.ta-tcanc th i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
-.ta-cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px}
-.ta-cbox{border:1px solid var(--border);border-radius:12px;padding:16px}
-.ta-cbox h3{margin-bottom:8px}
-.ta-cr{display:grid;grid-template-columns:minmax(120px,45%) 1fr 72px;gap:10px;align-items:center;padding:5px 0;cursor:default}
-.ta-cr .cl{font-size:13px;line-height:1.3}
-.ta-cr .ct{height:16px;background:var(--bg-subtle);border-radius:4px;overflow:hidden}
-.ta-cr .cb{display:block;height:100%;border-radius:4px}
-.ta-cr .cv{text-align:right;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
-.ta-cr .cv b{color:var(--text-1)}
+.ta-lede{margin:4px 0 0;font-size:14px;color:var(--text-muted)}
+.ta-head-col{flex-direction:column;align-items:flex-start;gap:0}
+.ta-leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--text-muted)}
+.ta-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.ta-leg b{color:var(--text-1);font-weight:600;margin-left:2px}
+.ta-cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px 32px}
+.ta-cbox h3{display:flex;justify-content:space-between;font-size:13px;font-weight:600;padding-bottom:8px;border-bottom:1px solid var(--border);margin:0 0 6px}
+.ta-cbox h3 .n{color:var(--text-muted);font-variant-numeric:tabular-nums}
+.ta-cr{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:4px 12px;padding:6px 0}
+.ta-cr .cl{font-size:14px}
+.ta-cr .cv{text-align:right;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ta-cr .cv b{color:var(--text-1);font-size:13px;font-weight:600}
+.ta-cr .ct{height:6px;background:var(--bg-subtle);border-radius:3px;overflow:hidden}
+.ta-cr .cb{display:block;height:100%;border-radius:3px;background:#93C5FD}
+.ta-cr .cb.top{background:#2563EB}
+.ta-cr .cd{grid-column:1/-1;font-size:12px;color:var(--text-muted)}
 .ta-nota{margin:10px 0 0;font-size:12px;color:var(--text-muted)}
-.ta-det{margin-top:16px}
-.ta-det summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)}
-.ta-det .ta-tw{margin-top:10px}
-.ta-tcanc tr.fase th{font-size:12px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;padding-top:14px}
-.ta-tcanc tbody th{font-weight:400;font-size:13px}
 .ta-st{display:flex;flex-direction:column;gap:10px}
-.ta-sr{display:grid;grid-template-columns:minmax(130px,200px) 1fr;gap:12px;align-items:center}
-.ta-sr.tot{border-top:1px solid var(--border);padding-top:10px}
-.ta-sr .sl{font-size:13px}
+.ta-sr{display:grid;grid-template-columns:minmax(130px,190px) minmax(0,1fr) 48px;gap:14px;align-items:center}
+.ta-sr .sl{font-size:14px}
 .ta-sr.tot .sl{font-weight:600}
-.ta-sr .sb{display:flex;height:26px;border-radius:4px;overflow:hidden;background:var(--bg-subtle)}
-.ta-sr .sb span{display:flex;align-items:center;justify-content:center;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.ta-sr .sn{text-align:right;font-size:13px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.ta-sr .sb{display:flex;height:28px;border-radius:6px;overflow:hidden;background:var(--bg-subtle)}
+.ta-sr .sb span{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;box-shadow:inset -1px 0 0 var(--tp-surface)}
 @media (max-width:720px){
   .ta-sec{padding:16px}
   .ta-fr{grid-template-columns:110px 1fr 48px}
   .ta-fr .hs{display:none}
-  .ta-sr{grid-template-columns:1fr}
+  .ta-sr{grid-template-columns:1fr 40px}
+  .ta-sr .sl{grid-column:1/-1}
 }
 `
