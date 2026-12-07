@@ -1,6 +1,7 @@
 """Financeiro > Tráfego pago: investimento semanal em Google Ads e Meta Ads,
 cruzado com os leads e as vendas que cada plataforma trouxe no período."""
 import calendar
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Optional
 
@@ -9,11 +10,12 @@ from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.analise_campanha import CANCELADO, NOTA_SISTEMA, agregar
 from app.api.auth_routes import get_current_user
 from app.api.gestao_comercial_routes import PROPOSTA_STATUSES, VENDA_STATUSES
 from app.database import get_db
 from app.lead_utils import normalize_conversion_point
-from app.models.lead import Lead
+from app.models.lead import Lead, LeadEstorno, LeadNote, LeadStatusHistory
 from app.models.trafego import TrafegoGasto, TrafegoGastoCampanha, TrafegoVerba
 from app.models.user import User
 from app.security import can_see_financials
@@ -342,6 +344,85 @@ def trafego_campanhas(
         },
         "campanhas": campanhas,
     }
+
+
+def _parse_dia(txt: Optional[str], padrao: date) -> date:
+    if not txt:
+        return padrao
+    try:
+        return date.fromisoformat(txt)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Data inválida (use AAAA-MM-DD).")
+
+
+@router.get("/analise")
+def trafego_analise(
+    plataforma: str = Query("meta"),
+    de: str = Query(None),
+    ate: str = Query(None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Análise da campanha: funil (MQL -> SQL -> cotação -> em andamento -> venda),
+    onde os leads estão hoje e a causa real dos cancelamentos. Conta os leads que
+    ENTRARAM no período e mostra a situação deles hoje."""
+    if not can_see_financials(current_user):
+        raise HTTPException(status_code=403, detail="Sem permissão.")
+    if plataforma not in PLATAFORMAS:
+        raise HTTPException(status_code=422, detail="Plataforma inválida.")
+    hoje = now_br().date()
+    inicio = _parse_dia(de, hoje.replace(day=1))
+    fim = _parse_dia(ate, hoje)
+    if fim < inicio:
+        raise HTTPException(status_code=422, detail="A data final é anterior à inicial.")
+    if (fim - inicio).days > 400:
+        raise HTTPException(status_code=422, detail="Período máximo de 400 dias.")
+
+    d0, d1 = _utc_range(inicio, fim)
+    rows = (
+        db.query(Lead.id, Lead.conversion_point, Lead.status, Lead.vidas, Lead.value_potential,
+                 Lead.receita_data_venda, Lead.lost_reason, Lead.created_at)
+        .filter(Lead.created_at >= d0, Lead.created_at < d1, _plataforma_filter(plataforma))
+        .all()
+    )
+    ids = [r.id for r in rows]
+    cotou, cancelado_em, notas, estornos = set(), {}, defaultdict(list), set()
+    if ids:
+        for lead_id, to_status, changed_at in (
+            db.query(LeadStatusHistory.lead_id, LeadStatusHistory.to_status, LeadStatusHistory.changed_at)
+            .filter(LeadStatusHistory.lead_id.in_(ids)).all()
+        ):
+            st = (to_status or "").lower()
+            if st in ("proposta", "proposal_sent"):
+                cotou.add(lead_id)
+            elif st == CANCELADO and changed_at and (lead_id not in cancelado_em or changed_at > cancelado_em[lead_id]):
+                cancelado_em[lead_id] = changed_at
+        for lead_id, content in (
+            db.query(LeadNote.lead_id, LeadNote.content).filter(LeadNote.lead_id.in_(ids))
+            .order_by(LeadNote.created_at.desc()).all()
+        ):
+            if content and not NOTA_SISTEMA.match(content):
+                notas[lead_id].append(content.replace("\n", " "))
+        estornos = {e for (e,) in db.query(LeadEstorno.lead_id).filter(LeadEstorno.lead_id.in_(ids)).all()}
+
+    def dias_ate_cancelar(r):
+        t = cancelado_em.get(r.id)
+        return round((t - r.created_at).total_seconds() / 86400, 1) if t and r.created_at else None
+
+    resultado = agregar(
+        (
+            {
+                "campanha": normalize_conversion_point(r.conversion_point),
+                "status": r.status, "vidas": r.vidas, "valor": r.value_potential,
+                "vendido": r.receita_data_venda is not None, "estorno": r.id in estornos,
+                "cotou": r.id in cotou, "notas": notas.get(r.id, []), "motivo": r.lost_reason,
+                "dias_ate_cancelar": dias_ate_cancelar(r),
+            }
+            for r in rows
+        ),
+        {s.lower() for s in VENDA_STATUSES},
+    )
+    return {"plataforma": plataforma, "de": inicio.isoformat(), "ate": fim.isoformat(), **resultado}
 
 
 class VerbaIn(BaseModel):
