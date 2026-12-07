@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import api from '../api'
+import LeadsListaModal, { type ListaLead } from '../components/LeadsListaModal'
 
 // Equipe › Tráfego pago › Análise da campanha
 // Funil (MQL → SQL → cotação → em andamento → venda), onde os leads estão hoje e por que
@@ -13,8 +14,9 @@ interface Camp {
   status: Record<string, number>
 }
 interface Canc { fase: string; causa: string; grupo: string; por_campanha: Record<string, number>; total: number }
+interface LeadAnalise extends ListaLead { campanha: string; etapas: string[]; fase: string | null; causa: string | null }
 interface Analise {
-  de: string; ate: string; campanhas: Camp[]; total: Camp; cancelamentos: Canc[]
+  de: string; ate: string; campanhas: Camp[]; total: Camp; cancelamentos: Canc[]; leads: LeadAnalise[]
   esforco: Record<string, { leads: number; media_tentativas: number; media_dias: number }>
 }
 
@@ -68,6 +70,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState(false)
   const [camp, setCamp] = useState('Todas')
+  const [lista, setLista] = useState<{ titulo: string; subtitulo: string; cor?: string; leads: ListaLead[] } | null>(null)
   const genRef = useRef(0)
 
   const rangeOk = dataValida(deTxt) && dataValida(ateTxt) && deTxt <= ateTxt && diasEntre(deTxt, ateTxt) <= MAX_DIAS
@@ -114,11 +117,26 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   // causas da fase, em ordem; acima de MAX_CAUSAS junta a cauda em "Outros"
   const causasDa = (f: string) => {
     const rows = data.cancelamentos.filter(c => c.fase === f).sort((a, b) => b.total - a.total)
-      .map(c => ({ nome: c.causa, n: c.total, det: detCamps(c.por_campanha) }))
+      .map(c => ({ nome: c.causa, n: c.total, det: detCamps(c.por_campanha), causas: [c.causa] }))
     if (rows.length <= MAX_CAUSAS) return rows
     const resto = rows.slice(MAX_CAUSAS - 1)
-    return [...rows.slice(0, MAX_CAUSAS - 1), { nome: 'Outros', n: resto.reduce((s, r) => s + r.n, 0), det: resto.map(r => `${r.nome} ${r.n}`).join(' · ') }]
+    return [...rows.slice(0, MAX_CAUSAS - 1), { nome: 'Outros', n: resto.reduce((s, r) => s + r.n, 0), det: resto.map(r => `${r.nome} ${r.n}`).join(' · '), causas: resto.map(r => r.nome) }]
   }
+  const dm = (d: string) => d.split('-').reverse().slice(0, 2).join('/')
+  const periodo = `entrada de ${dm(data.de)} a ${dm(data.ate)}`
+  const abrirEtapa = (k: string, nome: string) => setLista({
+    titulo: nome, subtitulo: `${camp === 'Todas' ? 'todas as campanhas' : nomeCurto(camp)} · ${periodo}`,
+    leads: data.leads.filter(l => l.etapas.includes(k) && (camp === 'Todas' || l.campanha === camp)),
+  })
+  const abrirCausa = (fase: string, nome: string, causas: string[]) => setLista({
+    titulo: nome, subtitulo: `cancelados ${fase.toLowerCase()} · ${periodo}`,
+    leads: data.leads.filter(l => l.fase === fase && l.causa != null && causas.includes(l.causa)),
+  })
+  // linha clicável: abre a lista de leads (Enter/Espaço pelo teclado)
+  const clicavel = (abrir: () => void, rotulo: string) => ({
+    onClick: abrir, tabIndex: 0, 'aria-label': rotulo,
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir() } },
+  })
   const nunca = data.esforco['Nunca conseguimos falar']
 
   return (
@@ -139,7 +157,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
           {ETAPAS.map((e, i) => {
             const v = linha[e.k] as number, prev = i ? linha[ETAPAS[i - 1].k] as number : 0
             return (
-              <div className="ta-fr" role="row" key={e.k}>
+              <div className="ta-fr ta-click" role="row" key={e.k} {...clicavel(() => abrirEtapa(e.k, e.nome), `Ver leads: ${e.nome}`)}>
                 <span className="lab" role="rowheader">{e.nome}<Dica t={e.dica} /></span>
                 <span className="trk"><span className={`bar s${i}`} style={{ width: `${linha.leads ? (v / linha.leads) * 100 : 0}%` }} /></span>
                 <span className="c q">{nf(v)}</span>
@@ -148,7 +166,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
               </div>
             )
           })}
-          <div className="ta-fr cx" role="row">
+          <div className="ta-fr cx ta-click" role="row" {...clicavel(() => abrirEtapa('cancelados', 'Cancelados'), 'Ver leads: Cancelados')}>
             <span className="lab" role="rowheader">Cancelados<Dica t="Status Venda não realizada." /></span>
             <span className="trk"><span className="bar canc" style={{ width: `${linha.leads ? (linha.cancelados / linha.leads) * 100 : 0}%` }} /></span>
             <span className="c q">{nf(linha.cancelados)}</span>
@@ -180,7 +198,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
                 <div className="ta-cbox" key={f}>
                   <h3><span>{f}</span><span className="n">{nf(tot)}</span></h3>
                   {rows.length === 0 ? <p className="tp-muted tp-small">Nenhum cancelamento.</p> : rows.map((c, i) => (
-                    <div className="ta-cr" key={c.nome}>
+                    <div className="ta-cr ta-click" key={c.nome} {...clicavel(() => abrirCausa(f, c.nome, c.causas), `Ver leads: ${c.nome}`)}>
                       <span className="cl">{c.nome}</span>
                       <span className="cv"><b>{nf(c.n)}</b> {pctDe(c.n, tot)}</span>
                       <span className="ct"><span className={`cb${i === 0 ? ' top' : ''}`} style={{ width: `${(c.n / maxCausa) * 100}%` }} /></span>
@@ -218,6 +236,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
           ))}
         </div>
       </section>
+      {lista && <LeadsListaModal {...lista} onClose={() => setLista(null)} />}
       <style>{CSS}</style>
     </div>
   )
@@ -250,12 +269,6 @@ const CSS = `
 .ta-subs{display:flex;flex-direction:column;gap:4px;margin-top:12px;font-size:12px;color:var(--text-muted)}
 .ta-subs b{color:var(--text-1);font-weight:600}
 .ta-tw{overflow-x:auto}
-.ta table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.ta th,.ta td{padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
-.ta thead th{font-size:12px;font-weight:600;color:var(--text-muted);text-align:right}
-.ta thead th:first-child,.ta tbody th{text-align:left}
-.ta td{text-align:right;font-size:14px}
-.ta .tot{background:var(--bg-subtle);font-weight:600}
 .ta-lede{margin:4px 0 0;font-size:14px;color:var(--text-muted)}
 .ta-head-col{flex-direction:column;align-items:flex-start;gap:0}
 .ta-leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--text-muted)}
@@ -272,6 +285,9 @@ const CSS = `
 .ta-cr .cb{display:block;height:100%;border-radius:3px;background:#93C5FD}
 .ta-cr .cb.top{background:#2563EB}
 .ta-cr .cd{grid-column:1/-1;font-size:12px;color:var(--text-muted)}
+.ta-click{cursor:pointer;border-radius:6px;transition:background .12s;margin-inline:-8px;padding-inline:8px}
+.ta-click:hover{background:var(--bg-subtle)}
+.ta-click:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ta-nota{margin:10px 0 0;font-size:12px;color:var(--text-muted)}
 .ta-st{display:flex;flex-direction:column;gap:10px}
 .ta-sr{display:grid;grid-template-columns:minmax(130px,190px) minmax(0,1fr) 48px;gap:14px;align-items:center}
