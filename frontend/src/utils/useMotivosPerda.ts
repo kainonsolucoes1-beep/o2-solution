@@ -7,6 +7,8 @@ export interface MotivoPerda { nome: string; ativo: boolean }
 const PADRAO: MotivoPerda[] = [
   'Cliente não retornou contato', 'Trocou de número', 'Declinou', 'Finalizado automaticamente',
   'Localização', 'Preço', 'Sem interesse', 'Sem perfil', 'Sem retorno',
+  'Contato inválido', 'Contratou com outro corretor', 'Carência / tratamento em andamento',
+  'Ganhou plano pela empresa', 'Adiou a decisão', 'Rede / hospital de preferência',
 ].map(nome => ({ nome, ativo: true }))
 
 let cache: MotivoPerda[] | null = null
