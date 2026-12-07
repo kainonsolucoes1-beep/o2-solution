@@ -18,6 +18,9 @@ LISTA_MAX = 60
 MOTIVOS_PERDA_PADRAO = [
     "Cliente não retornou contato", "Trocou de número", "Declinou", "Finalizado automaticamente",
     "Localização", "Preço", "Sem interesse", "Sem perfil", "Sem retorno",
+    # específicos (Análise da campanha lê a causa direto deles; ver app/analise_campanha.py)
+    "Contato inválido", "Contratou com outro corretor", "Carência / tratamento em andamento",
+    "Ganhou plano pela empresa", "Adiou a decisão", "Rede / hospital de preferência",
 ]
 
 
