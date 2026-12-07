@@ -56,6 +56,7 @@ const COLUMNS: { key: keyof ListaLead; label: string }[] = [
   { key: 'name', label: 'Cliente' },
   { key: 'attendant', label: 'Atendente' },
   { key: 'origem', label: 'Origem' },
+  { key: 'vidas', label: 'Vidas' },
   { key: 'value_potential', label: 'Cotação' },
   { key: 'operadoras_enviadas', label: 'Operadora' },
   { key: 'perception', label: 'Temperatura' },
@@ -143,6 +144,7 @@ export default function LeadsListaModal({ titulo, subtitulo, cor, leads, onClose
                         <div style={{ fontSize: 13, color: 'var(--text-3b)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.origem || '—'}</div>
                         {l.conversion_point && <div style={{ fontSize: 11.5, color: 'var(--text-subtle)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.conversion_point}</div>}
                       </td>
+                      <td style={{ fontSize: 13, color: l.vidas ? 'var(--text-2)' : 'var(--text-subtle)', fontVariantNumeric: 'tabular-nums' }}>{l.vidas ?? '—'}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <div style={{ fontSize: 13, fontWeight: 700, color: l.value_potential ? 'var(--text-1)' : 'var(--text-subtle)' }}>{l.value_potential ? brl(l.value_potential) : '—'}</div>
                         {l.modalidade && <div style={{ fontSize: 11.5, color: 'var(--text-subtle)', marginTop: 1 }}>{l.modalidade}</div>}
