@@ -155,8 +155,10 @@ def _vazio(nome: str) -> dict:
 def agregar(leads: Iterable[dict], venda_statuses: set[str]) -> dict:
     """`leads`: dicts com campanha, status, vidas, valor, vendido (bool), estorno (bool),
     cotou (bool: passou por Proposta), notas (lista, mais recente primeiro),
-    motivo, dias_ate_cancelar."""
+    motivo, dias_ate_cancelar; opcional `id` -- quem tem id volta em `marcas` (etapas do
+    funil em que o lead conta + causa do cancelamento), para a tela listar os leads."""
     camps: dict[str, dict] = {}
+    marcas: list[dict] = []
     canc = defaultdict(lambda: defaultdict(int))  # (fase, causa) -> campanha -> n
     esforco = defaultdict(lambda: [0, 0, 0.0])    # causa -> [n, notas, dias]
     for l in leads:
@@ -166,21 +168,21 @@ def agregar(leads: Iterable[dict], venda_statuses: set[str]) -> dict:
         conversou = any(eh_conversa(n) for n in l["notas"])
         cancelado = st == CANCELADO
         vendido = (st in venda_statuses or st == "emissao" or l["vendido"]) and not cancelado
-        c["leads"] += 1
+        etapas = ["leads"]
+        causa = fase = None
         if vidas is not None and vidas >= 2:
-            c["mql"] += 1
+            etapas.append("mql")
         elif vidas == 1:
-            c["uma_vida"] += 1
+            etapas.append("uma_vida")
         if (conversou and not cancelado) or cotou:
-            c["sql"] += 1
+            etapas.append("sql")
         if cotou:
-            c["cotacoes"] += 1
+            etapas.append("cotacoes")
         if l["estorno"]:
-            c["vendas_canceladas"] += 1
+            etapas.append("vendas_canceladas")
         if cancelado:
             grupo = "Cancelado"
-            c["cancelados"] += 1
-            c["cancelados_apos" if cotou else "cancelados_antes"] += 1
+            etapas += ["cancelados", "cancelados_apos" if cotou else "cancelados_antes"]
             causa = classificar_cancelamento(cotou, l["motivo"], l["notas"])
             fase = "Após a cotação" if cotou else "Antes da cotação"
             canc[(fase, causa)][l["campanha"]] += 1
@@ -188,19 +190,22 @@ def agregar(leads: Iterable[dict], venda_statuses: set[str]) -> dict:
             e[0] += 1; e[1] += len(l["notas"]); e[2] += l["dias_ate_cancelar"] or 0
         elif vendido:
             grupo = "Venda"
-            c["vendas"] += 1
+            etapas.append("vendas")
         elif cotou:
-            c["andamento"] += 1
             c["valor_andamento"] += float(l["valor"] or 0)
             if st in PROPOSTA_ABERTA:
-                grupo = "Proposta enviada"; c["andamento_proposta"] += 1
+                grupo = "Proposta enviada"; etapas += ["andamento", "andamento_proposta"]
             else:
-                grupo = "Retorno após a cotação"; c["andamento_retorno"] += 1
+                grupo = "Retorno após a cotação"; etapas += ["andamento", "andamento_retorno"]
         elif st in ("", "novo", "new", "pending"):
             grupo = "Novo"
         else:
             grupo = "Em atendimento, sem cotação"
         c["status"][grupo] += 1
+        for k in etapas:
+            c[k] += 1
+        if l.get("id") is not None:
+            marcas.append({"id": l["id"], "campanha": l["campanha"], "etapas": etapas, "situacao": grupo, "fase": fase, "causa": causa})
 
     campanhas = sorted(camps.values(), key=lambda x: -x["leads"])
     total = _vazio("Todas")
@@ -220,4 +225,4 @@ def agregar(leads: Iterable[dict], venda_statuses: set[str]) -> dict:
         key=lambda r: (ordem[r["fase"]], -r["total"]),
     )
     esf = {k: {"leads": n, "media_tentativas": round(t / n, 1), "media_dias": round(d / n, 1)} for k, (n, t, d) in esforco.items()}
-    return {"campanhas": campanhas, "total": total, "cancelamentos": cancelamentos, "esforco": esf}
+    return {"campanhas": campanhas, "total": total, "cancelamentos": cancelamentos, "esforco": esf, "marcas": marcas}

@@ -381,7 +381,9 @@ def trafego_analise(
     d0, d1 = _utc_range(inicio, fim)
     rows = (
         db.query(Lead.id, Lead.conversion_point, Lead.status, Lead.vidas, Lead.value_potential,
-                 Lead.receita_data_venda, Lead.lost_reason, Lead.created_at)
+                 Lead.receita_data_venda, Lead.lost_reason, Lead.created_at,
+                 Lead.name, Lead.email, Lead.phone, Lead.attendant, Lead.origin, Lead.perception,
+                 Lead.operadoras_enviadas, Lead.modalidade, Lead.updated_at, Lead.retrabalhado_em, Lead.is_renutrucao)
         .filter(Lead.created_at >= d0, Lead.created_at < d1, _plataforma_filter(plataforma))
         .all()
     )
@@ -412,6 +414,7 @@ def trafego_analise(
     resultado = agregar(
         (
             {
+                "id": r.id,
                 "campanha": normalize_conversion_point(r.conversion_point),
                 "status": r.status, "vidas": r.vidas, "valor": r.value_potential,
                 "vendido": r.receita_data_venda is not None, "estorno": r.id in estornos,
@@ -422,7 +425,23 @@ def trafego_analise(
         ),
         {s.lower() for s in VENDA_STATUSES},
     )
-    return {"plataforma": plataforma, "de": inicio.isoformat(), "ate": fim.isoformat(), **resultado}
+    # lista para a janela de leads (clique numa etapa do funil ou numa causa)
+    por_id = {r.id: r for r in rows}
+    leads = []
+    for m in resultado.pop("marcas"):
+        r = por_id[m["id"]]
+        leads.append({
+            "id": str(r.id), "name": r.name, "email": r.email, "phone": r.phone, "attendant": r.attendant,
+            "origem": r.origin, "conversion_point": r.conversion_point, "status": r.status, "perception": r.perception,
+            "value_potential": float(r.value_potential) if r.value_potential is not None else None,
+            "operadoras_enviadas": r.operadoras_enviadas, "modalidade": r.modalidade, "vidas": r.vidas,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+            "retrabalhado_em": r.retrabalhado_em.isoformat() if r.retrabalhado_em else None,
+            "is_renutrucao": bool(r.is_renutrucao), "lost_reason": r.lost_reason,
+            "campanha": m["campanha"], "etapas": m["etapas"], "situacao": m["situacao"], "fase": m["fase"], "causa": m["causa"],
+        })
+    return {"plataforma": plataforma, "de": inicio.isoformat(), "ate": fim.isoformat(), **resultado, "leads": leads}
 
 
 class VerbaIn(BaseModel):
