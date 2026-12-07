@@ -187,7 +187,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
             <thead><tr><th scope="col">Etapa</th>{camps.map(c => <th scope="col" key={c.nome}>{nomeCurto(c.nome)}</th>)}<th scope="col" className="tot">Total</th></tr></thead>
             <tbody>
               {LINHAS.map(([k, rot, sub, comPct, dica]) => (
-                <tr key={k} className={`${sub ? 'sub' : ''}${k === 'cancelados' ? ' canc' : ''}`}>
+                <tr key={k} className={`${sub ? 'ta-subrow' : ''}${k === 'cancelados' ? ' canc' : ''}`}>
                   <th scope="row">{rot}<Dica t={dica} /></th>
                   {[...camps, t].map((c, i) => (
                     <td key={c.nome + i} className={i === camps.length ? 'tot' : ''}>
@@ -317,9 +317,9 @@ const CSS = `
 .ta-tfun{min-width:600px}
 .ta-tfun tbody th{font-weight:600;font-size:14px}
 .ta-tfun td small{display:inline-block;min-width:3.4em;margin-left:8px;font-size:12px;color:var(--text-muted);font-weight:400}
-.ta-tfun tr.sub th{font-weight:400;font-size:12px;color:var(--text-muted);padding:5px 12px 5px 28px}
-.ta-tfun tr.sub td{font-size:12px;color:var(--text-muted);padding-top:5px;padding-bottom:5px}
-.ta-tfun tr.sub td::after{content:'';display:inline-block;min-width:calc(3.4em + 8px)}
+.ta-tfun tr.ta-subrow th{font-weight:400;font-size:12px;color:var(--text-muted);padding:5px 12px 5px 28px}
+.ta-tfun tr.ta-subrow td{font-size:12px;color:var(--text-muted);padding-top:5px;padding-bottom:5px}
+.ta-tfun tr.ta-subrow td::after{content:'';display:inline-block;min-width:calc(3.4em + 8px)}
 .ta-tfun tr.canc th{color:var(--danger)}
 .ta-lede{margin:0 0 12px;font-size:14px;color:var(--text-2)}
 .ta-lede b{color:var(--text-1);font-weight:600}
