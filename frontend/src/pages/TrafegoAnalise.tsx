@@ -14,7 +14,7 @@ interface Camp {
   status: Record<string, number>
 }
 interface Canc { fase: string; causa: string; grupo: string; por_campanha: Record<string, number>; total: number }
-interface LeadAnalise extends ListaLead { campanha: string; etapas: string[]; fase: string | null; causa: string | null }
+interface LeadAnalise extends ListaLead { campanha: string; etapas: string[]; situacao: string; fase: string | null; causa: string | null }
 interface Analise {
   de: string; ate: string; campanhas: Camp[]; total: Camp; cancelamentos: Canc[]; leads: LeadAnalise[]
   esforco: Record<string, { leads: number; media_tentativas: number; media_dias: number }>
@@ -54,6 +54,45 @@ const STATUS: { k: string; cor: string; tinta: string }[] = [
 const MAX_CAUSAS = 6 // por fase; o resto vira "Outros"
 const FASES = ['Antes da cotação', 'Após a cotação']
 
+type Vidas = 'todas' | '2+' | '1'
+const VIDAS: { id: Vidas; nome: string; sub: string }[] = [
+  { id: 'todas', nome: 'Todas', sub: '' },
+  { id: '2+', nome: '2 ou mais', sub: '2 vidas ou mais' },
+  { id: '1', nome: 'Só 1 vida', sub: 'só 1 vida' },
+]
+const CAMPOS_FUNIL = ['leads', 'mql', 'uma_vida', 'sql', 'cotacoes', 'andamento', 'andamento_proposta', 'andamento_retorno',
+  'vendas', 'cancelados', 'cancelados_antes', 'cancelados_apos', 'vendas_canceladas'] as const
+const campVazia = (nome: string): Camp => ({
+  nome, leads: 0, mql: 0, uma_vida: 0, sql: 0, cotacoes: 0, andamento: 0, andamento_proposta: 0, andamento_retorno: 0,
+  valor_andamento: 0, vendas: 0, cancelados: 0, cancelados_antes: 0, cancelados_apos: 0, vendas_canceladas: 0, status: {},
+})
+// Reconta a análise só com os leads do recorte de vidas (as marcas de cada lead vêm do backend).
+// O esforço (tentativas/dias) depende das anotações e não é recontado aqui.
+function recortar(data: Analise, vidas: Vidas): Analise {
+  if (vidas === 'todas') return data
+  const leads = data.leads.filter(l => (vidas === '1' ? l.vidas === 1 : l.vidas != null && l.vidas >= 2))
+  const por = new Map(data.campanhas.map(c => [c.nome, campVazia(c.nome)]))
+  const total = campVazia('Todas')
+  const canc = new Map<string, Canc>()
+  for (const l of leads) {
+    const c = por.get(l.campanha) ?? campVazia(l.campanha)
+    por.set(l.campanha, c)
+    for (const x of [c, total]) {
+      for (const k of l.etapas) if ((CAMPOS_FUNIL as readonly string[]).includes(k)) (x as unknown as Record<string, number>)[k] += 1
+      x.status[l.situacao] = (x.status[l.situacao] ?? 0) + 1
+      if (l.etapas.includes('andamento')) x.valor_andamento += l.value_potential || 0
+    }
+    if (l.fase && l.causa) {
+      const key = l.fase + '|' + l.causa
+      const r = canc.get(key) ?? { fase: l.fase, causa: l.causa, grupo: '', por_campanha: {}, total: 0 }
+      r.por_campanha[l.campanha] = (r.por_campanha[l.campanha] ?? 0) + 1
+      r.total += 1
+      canc.set(key, r)
+    }
+  }
+  return { ...data, leads, total, campanhas: [...por.values()], cancelamentos: [...canc.values()], esforco: {} }
+}
+
 function Dica({ t }: { t?: string }) {
   if (!t) return null
   return <span className="ta-dica" title={t} aria-label={t} role="img">ⓘ</span>
@@ -70,6 +109,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState(false)
   const [camp, setCamp] = useState('Todas')
+  const [vidas, setVidas] = useState<Vidas>('todas')
   const [lista, setLista] = useState<{ titulo: string; subtitulo: string; cor?: string; leads: ListaLead[] } | null>(null)
   const genRef = useRef(0)
 
@@ -90,33 +130,41 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   }
   useEffect(carregar, [plat, de, ate])
 
+  const view = useMemo(() => (data ? recortar(data, vidas) : null), [data, vidas])
   const linha = useMemo(() => {
-    if (!data) return null
-    return camp === 'Todas' ? data.total : data.campanhas.find(c => c.nome === camp) ?? data.total
-  }, [data, camp])
+    if (!view) return null
+    return camp === 'Todas' ? view.total : view.campanhas.find(c => c.nome === camp) ?? campVazia(camp)
+  }, [view, camp])
 
   const filtro = (
     <div className="ta-filtro" role="group" aria-label="Período">
       <label>De<input type="date" value={deTxt} max={ateTxt || undefined} onChange={e => setDeTxt(e.target.value)} aria-invalid={!rangeOk} /></label>
       <label>Até<input type="date" value={ateTxt} min={deTxt || undefined} max={hojeIso()} onChange={e => setAteTxt(e.target.value)} aria-invalid={!rangeOk} /></label>
       {!rangeOk && <span className="ta-erro">{deTxt > ateTxt ? 'Data final antes da inicial' : 'Período até 400 dias'}</span>}
+      <span className="ta-vidas">Vidas
+        <span className="tp-tabs" role="group" aria-label="Vidas">
+          {VIDAS.map(v => <button key={v.id} aria-pressed={vidas === v.id} onClick={() => setVidas(v.id)}>{v.nome}</button>)}
+        </span>
+      </span>
     </div>
   )
 
   if (loading && !data) return <div className="ta">{filtro}<p className="tp-muted">Carregando…</p></div>
   if (erro && !data) return <div className="ta">{filtro}<div className="tp-muted">Não foi possível carregar a análise. <button className="tp-link" onClick={carregar}>Tentar novamente</button></div></div>
-  if (!data || !linha) return null
+  if (!data || !view || !linha) return null
   if (!data.total.leads) return <div className="ta">{filtro}<p className="tp-muted">Nenhum lead desta plataforma no período.</p></div>
+  if (!view.total.leads) return <div className="ta">{filtro}<p className="tp-muted">Nenhum lead com {VIDAS.find(v => v.id === vidas)?.sub} no período.</p></div>
 
-  const camps = data.campanhas
-  const t = data.total
-  const nCanc = (f: string) => data.cancelamentos.filter(c => c.fase === f).reduce((s, c) => s + c.total, 0)
-  const maior = [...data.cancelamentos].sort((a, b) => b.total - a.total)[0]
-  const maxCausa = Math.max(1, ...data.cancelamentos.map(c => c.total))
+  const camps = view.campanhas.filter(c => c.leads > 0)
+  const t = view.total
+  const recorte = vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`
+  const nCanc = (f: string) => view.cancelamentos.filter(c => c.fase === f).reduce((s, c) => s + c.total, 0)
+  const maior = [...view.cancelamentos].sort((a, b) => b.total - a.total)[0]
+  const maxCausa = Math.max(1, ...view.cancelamentos.map(c => c.total))
   const detCamps = (pc: Record<string, number>) => camps.filter(x => pc[x.nome]).sort((a, b) => pc[b.nome] - pc[a.nome]).map(x => `${nomeCurto(x.nome)} ${pc[x.nome]}`).join(' · ')
   // causas da fase, em ordem; acima de MAX_CAUSAS junta a cauda em "Outros"
   const causasDa = (f: string) => {
-    const rows = data.cancelamentos.filter(c => c.fase === f).sort((a, b) => b.total - a.total)
+    const rows = view.cancelamentos.filter(c => c.fase === f).sort((a, b) => b.total - a.total)
       .map(c => ({ nome: c.causa, n: c.total, det: detCamps(c.por_campanha), causas: [c.causa] }))
     if (rows.length <= MAX_CAUSAS) return rows
     const resto = rows.slice(MAX_CAUSAS - 1)
@@ -125,19 +173,19 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const dm = (d: string) => d.split('-').reverse().slice(0, 2).join('/')
   const periodo = `entrada de ${dm(data.de)} a ${dm(data.ate)}`
   const abrirEtapa = (k: string, nome: string) => setLista({
-    titulo: nome, subtitulo: `${camp === 'Todas' ? 'todas as campanhas' : nomeCurto(camp)} · ${periodo}`,
-    leads: data.leads.filter(l => l.etapas.includes(k) && (camp === 'Todas' || l.campanha === camp)),
+    titulo: nome, subtitulo: `${camp === 'Todas' ? 'todas as campanhas' : nomeCurto(camp)}${recorte} · ${periodo}`,
+    leads: view.leads.filter(l => l.etapas.includes(k) && (camp === 'Todas' || l.campanha === camp)),
   })
   const abrirCausa = (fase: string, nome: string, causas: string[]) => setLista({
-    titulo: nome, subtitulo: `cancelados ${fase.toLowerCase()} · ${periodo}`,
-    leads: data.leads.filter(l => l.fase === fase && l.causa != null && causas.includes(l.causa)),
+    titulo: nome, subtitulo: `cancelados ${fase.toLowerCase()}${recorte} · ${periodo}`,
+    leads: view.leads.filter(l => l.fase === fase && l.causa != null && causas.includes(l.causa)),
   })
   // linha clicável: abre a lista de leads (Enter/Espaço pelo teclado)
   const clicavel = (abrir: () => void, rotulo: string) => ({
     onClick: abrir, tabIndex: 0, 'aria-label': rotulo,
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir() } },
   })
-  const nunca = data.esforco['Nunca conseguimos falar']
+  const nunca = view.esforco['Nunca conseguimos falar']
 
   return (
     <div className="ta" style={{ opacity: loading ? 0.6 : 1 }}>
@@ -149,7 +197,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
           <h2 id="ta-funil">Funil de vendas</h2>
           <select className="ta-select" value={camp} onChange={e => setCamp(e.target.value)} aria-label="Campanha">
             <option value="Todas">Todas as campanhas</option>
-            {camps.map(c => <option key={c.nome} value={c.nome}>{nomeCurto(c.nome)}</option>)}
+            {data.campanhas.map(c => <option key={c.nome} value={c.nome}>{nomeCurto(c.nome)}</option>)}
           </select>
         </div>
         <div className="ta-fun" role="table" aria-label="Funil de vendas">
@@ -165,7 +213,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
                   <span className="c p hs">{i ? pctDe(v, linha.leads) : '100%'}</span>
                   <span className="c p hs">{i ? pctDe(v, prev) : ''}</span>
                 </div>
-                {e.k === 'mql' && (
+                {e.k === 'mql' && vidas === 'todas' && (
                   <div className="ta-fr ta-fr-1v ta-click" role="row" {...clicavel(() => abrirEtapa('uma_vida', 'Só 1 vida'), 'Ver leads: só 1 vida')}>
                     <span className="lab" role="rowheader">só 1 vida<Dica t="Plano para 1 vida. Fica fora do MQL." /></span>
                     <span className="trk"><span className="bar" style={{ width: `${linha.leads ? (linha.uma_vida / linha.leads) * 100 : 0}%` }} /></span>
@@ -259,6 +307,7 @@ const CSS = `
 .ta-filtro label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-muted);font-weight:500}
 .ta-filtro input{height:36px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:var(--tp-surface);color:var(--text-1);font:inherit;font-size:14px}
 .ta-filtro input[aria-invalid="true"]{border-color:var(--danger)}
+.ta-vidas{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-muted);font-weight:500;margin-left:8px}
 .ta-erro{font-size:12px;color:var(--danger)}
 .ta-sec{padding:24px}
 .ta-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
