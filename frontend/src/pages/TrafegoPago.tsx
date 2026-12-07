@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Pencil, List } from 'lucide-react'
 import api from '../api'
 import SinoSlot, { VerComoSlot } from '../components/SinoSlot'
+import TrafegoAnalise from './TrafegoAnalise'
 
 type Plataforma = 'meta' | 'google'
 interface Campanha {
@@ -142,7 +143,9 @@ export default function TrafegoPago() {
   const [verbaTxt, setVerbaTxt] = useState('')
   const [verbaErro, setVerbaErro] = useState(false)
   const [lancar, setLancar] = useState(false)
+  const [vista, setVista] = useState<'geral' | 'analise'>(() => (lsGet('tp-vista') === 'analise' ? 'analise' : 'geral'))
   const genRef = useRef(0)
+  function trocaVista(v: 'geral' | 'analise') { setVista(v); lsSet('tp-vista', v) }
 
   function fetchData(silencioso = false) {
     const gen = ++genRef.current
@@ -194,16 +197,25 @@ export default function TrafegoPago() {
               <button key={p.id} aria-pressed={plat === p.id} onClick={() => trocaPlat(p.id)}><span className="pdot" />{p.nome}</button>
             ))}
           </div>
-          <div className="tp-mes">
-            <button onClick={() => setMes(m => shiftMes(m, -1))} aria-label="Mês anterior"><ChevronLeft size={16} /></button>
-            <span>{mesNome(mes)} {mes.slice(0, 4)}</span>
-            <button onClick={() => podeAvancar && setMes(m => shiftMes(m, 1))} disabled={!podeAvancar} aria-label="Próximo mês"><ChevronRight size={16} /></button>
-          </div>
+          {vista === 'geral' && (
+            <div className="tp-mes">
+              <button onClick={() => setMes(m => shiftMes(m, -1))} aria-label="Mês anterior"><ChevronLeft size={16} /></button>
+              <span>{mesNome(mes)} {mes.slice(0, 4)}</span>
+              <button onClick={() => podeAvancar && setMes(m => shiftMes(m, 1))} disabled={!podeAvancar} aria-label="Próximo mês"><ChevronRight size={16} /></button>
+            </div>
+          )}
           <SinoSlot />
         </div>
       </header>
 
-      {loading && !data ? (
+      <div className="tp-sub" role="tablist" aria-label="Visão">
+        <button role="tab" aria-selected={vista === 'geral'} onClick={() => trocaVista('geral')}>Visão geral</button>
+        <button role="tab" aria-selected={vista === 'analise'} onClick={() => trocaVista('analise')}>Análise da campanha</button>
+      </div>
+
+      {vista === 'analise' ? (
+        <TrafegoAnalise plat={plat} />
+      ) : loading && !data ? (
         <p className="tp-muted">Carregando…</p>
       ) : error ? (
         <div className="tp-muted">Não foi possível carregar o tráfego pago. <button className="tp-link" onClick={() => fetchData()}>Tentar novamente</button></div>
@@ -493,6 +505,11 @@ html.dark .tp{--tp-surface:var(--bg-card);--hot:#C7DAFE;--warm:#6F9CFB;--coldp:#
 .tp-link{background:none;border:0;color:var(--accent);font-weight:600;cursor:pointer;padding:0}
 .tp-head{display:flex;flex-wrap:wrap;gap:16px 24px;justify-content:space-between;align-items:flex-end;margin-bottom:28px}
 .tp-crumb{font-size:12px;color:var(--text-muted);font-weight:500}
+.tp-sub{display:flex;gap:24px;border-bottom:1px solid var(--border);margin:-12px 0 24px}
+.tp-sub button{background:none;border:0;padding:0 0 10px;margin-bottom:-1px;font-size:14px;font-weight:500;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent}
+.tp-sub button:hover{color:var(--text-1)}
+.tp-sub button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.tp-sub button[aria-selected="true"]{color:var(--text-1);font-weight:600;border-bottom-color:var(--accent)}
 .tp-hright{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tp-tabs{display:flex;gap:2px;background:var(--tp-surface);border:1px solid var(--border);border-radius:10px;padding:3px;box-shadow:var(--tp-shadow)}
 .tp-tabs button{border:0;background:transparent;padding:6px 12px;border-radius:7px;font-weight:500;font-size:14px;color:var(--text-3b);cursor:pointer;display:flex;align-items:center;gap:7px}
