@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import api from '../api'
 import LeadsListaModal, { type ListaLead } from '../components/LeadsListaModal'
 
@@ -157,13 +157,24 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
           {ETAPAS.map((e, i) => {
             const v = linha[e.k] as number, prev = i ? linha[ETAPAS[i - 1].k] as number : 0
             return (
-              <div className="ta-fr ta-click" role="row" key={e.k} {...clicavel(() => abrirEtapa(e.k, e.nome), `Ver leads: ${e.nome}`)}>
-                <span className="lab" role="rowheader">{e.nome}<Dica t={e.dica} /></span>
-                <span className="trk"><span className={`bar s${i}`} style={{ width: `${linha.leads ? (v / linha.leads) * 100 : 0}%` }} /></span>
-                <span className="c q">{nf(v)}</span>
-                <span className="c p hs">{i ? pctDe(v, linha.leads) : '100%'}</span>
-                <span className="c p hs">{i ? pctDe(v, prev) : ''}</span>
-              </div>
+              <Fragment key={e.k}>
+                <div className="ta-fr ta-click" role="row" {...clicavel(() => abrirEtapa(e.k, e.nome), `Ver leads: ${e.nome}`)}>
+                  <span className="lab" role="rowheader">{e.nome}<Dica t={e.dica} /></span>
+                  <span className="trk"><span className={`bar s${i}`} style={{ width: `${linha.leads ? (v / linha.leads) * 100 : 0}%` }} /></span>
+                  <span className="c q">{nf(v)}</span>
+                  <span className="c p hs">{i ? pctDe(v, linha.leads) : '100%'}</span>
+                  <span className="c p hs">{i ? pctDe(v, prev) : ''}</span>
+                </div>
+                {e.k === 'mql' && (
+                  <div className="ta-fr ta-fr-1v ta-click" role="row" {...clicavel(() => abrirEtapa('uma_vida', 'Só 1 vida'), 'Ver leads: só 1 vida')}>
+                    <span className="lab" role="rowheader">só 1 vida<Dica t="Plano para 1 vida. Fica fora do MQL." /></span>
+                    <span className="trk"><span className="bar" style={{ width: `${linha.leads ? (linha.uma_vida / linha.leads) * 100 : 0}%` }} /></span>
+                    <span className="c q">{nf(linha.uma_vida)}</span>
+                    <span className="c p hs">{pctDe(linha.uma_vida, linha.leads)}</span>
+                    <span className="c p hs" />
+                  </div>
+                )}
+              </Fragment>
             )
           })}
           <div className="ta-fr cx ta-click" role="row" {...clicavel(() => abrirEtapa('cancelados', 'Cancelados'), 'Ver leads: Cancelados')}>
@@ -264,6 +275,11 @@ const CSS = `
 .ta-fr .bar{height:100%;border-radius:4px;min-width:3px;transition:width .3s}
 .ta-fr .s0{background:var(--none)}.ta-fr .s1{background:var(--hot)}.ta-fr .s2{background:var(--warm)}.ta-fr .s3{background:var(--warm);opacity:.85}
 .ta-fr .s4{background:var(--coldp)}.ta-fr .s5{background:#059669}.ta-fr .canc{background:var(--danger)}
+.ta-fr-1v{padding:2px 0}
+.ta-fr-1v .lab{font-size:13px;color:var(--text-muted);padding-left:16px}
+.ta-fr-1v .q{font-weight:500;font-size:13px}
+.ta-fr-1v .trk{height:12px}
+.ta-fr-1v .bar{background:var(--bg-subtle);box-shadow:inset 0 0 0 1px var(--border)}
 .ta-fr.cx{border-top:1px dashed var(--border);margin-top:8px;padding-top:12px}
 .ta-fr.cx .lab{color:var(--danger)}
 .ta-subs{display:flex;flex-direction:column;gap:4px;margin-top:12px;font-size:12px;color:var(--text-muted)}
