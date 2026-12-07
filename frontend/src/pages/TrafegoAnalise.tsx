@@ -40,23 +40,6 @@ const ETAPAS: { k: keyof Camp; nome: string; dica: string }[] = [
   { k: 'vendas', nome: 'Vendas', dica: 'Emitida, fechada ou com data de venda.' },
 ]
 
-// linhas da tabela por campanha: [campo, rótulo, sub-linha?, mostra %?, dica]
-const LINHAS: [keyof Camp, string, boolean, boolean, string?][] = [
-  ['leads', 'Leads', false, false],
-  ['mql', 'MQL', false, true, 'CNPJ ou MEI e plano para 2 vidas ou mais.'],
-  ['uma_vida', 'só 1 vida', true, false],
-  ['sql', 'SQL', false, true, 'Conversou com a atendente e não foi cancelado, ou já recebeu cotação.'],
-  ['cotacoes', 'Cotações enviadas no período', false, true],
-  ['andamento', 'Cotações em andamento', false, true, 'Recebeu cotação, não foi cancelada e não virou venda.'],
-  ['andamento_proposta', 'em Proposta', true, false],
-  ['andamento_retorno', 'com retorno agendado', true, false],
-  ['vendas', 'Vendas', false, true],
-  ['cancelados', 'Cancelados', false, true, 'Status Venda não realizada.'],
-  ['cancelados_antes', 'antes da cotação', true, false],
-  ['cancelados_apos', 'após a cotação', true, false],
-  ['vendas_canceladas', 'vendas canceladas (estorno)', true, false],
-]
-
 // mesmas cores de status da Agenda
 const STATUS: { k: string; cor: string; tinta?: string }[] = [
   { k: 'Novo', cor: '#3B82F6', tinta: '#fff' },
@@ -179,28 +162,6 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
         </div>
       </section>
 
-      {/* 2 · Funil por campanha */}
-      <section className="tp-panel ta-sec" aria-labelledby="ta-tab">
-        <div className="ta-head"><h2 id="ta-tab">Funil por campanha</h2></div>
-        <div className="ta-tw">
-          <table className="ta-tfun">
-            <thead><tr><th scope="col">Etapa</th>{camps.map(c => <th scope="col" key={c.nome}>{nomeCurto(c.nome)}</th>)}<th scope="col" className="tot">Total</th></tr></thead>
-            <tbody>
-              {LINHAS.map(([k, rot, sub, comPct, dica]) => (
-                <tr key={k} className={`${sub ? 'ta-subrow' : ''}${k === 'cancelados' ? ' canc' : ''}`}>
-                  <th scope="row">{rot}<Dica t={dica} /></th>
-                  {[...camps, t].map((c, i) => (
-                    <td key={c.nome + i} className={i === camps.length ? 'tot' : ''}>
-                      {nf(c[k] as number)}{comPct && <small>{pctDe(c[k] as number, c.leads)}</small>}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
       {/* 3 · Por que cancelaram */}
       {t.cancelados > 0 && (
         <section className="tp-panel ta-sec" aria-labelledby="ta-canc">
@@ -314,13 +275,6 @@ const CSS = `
 .ta thead th:first-child,.ta tbody th{text-align:left}
 .ta td{text-align:right;font-size:14px}
 .ta .tot{background:var(--bg-subtle);font-weight:600}
-.ta-tfun{min-width:600px}
-.ta-tfun tbody th{font-weight:600;font-size:14px}
-.ta-tfun td small{display:inline-block;min-width:3.4em;margin-left:8px;font-size:12px;color:var(--text-muted);font-weight:400}
-.ta-tfun tr.ta-subrow th{font-weight:400;font-size:12px;color:var(--text-muted);padding:5px 12px 5px 28px}
-.ta-tfun tr.ta-subrow td{font-size:12px;color:var(--text-muted);padding-top:5px;padding-bottom:5px}
-.ta-tfun tr.ta-subrow td::after{content:'';display:inline-block;min-width:calc(3.4em + 8px)}
-.ta-tfun tr.canc th{color:var(--danger)}
 .ta-lede{margin:0 0 12px;font-size:14px;color:var(--text-2)}
 .ta-lede b{color:var(--text-1);font-weight:600}
 .ta-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--text-muted);margin-bottom:12px}
