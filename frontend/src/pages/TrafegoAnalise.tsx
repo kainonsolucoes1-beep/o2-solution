@@ -162,31 +162,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
         </div>
       </section>
 
-      {/* 3 · Onde os leads estão hoje */}
-      <section className="tp-panel ta-sec" aria-labelledby="ta-status">
-        <div className="ta-head">
-          <h2 id="ta-status">Onde os leads estão hoje<Dica t="Status atual na ficha. Quem recebeu cotação e voltou para Agendado aparece como Retorno após a cotação." /></h2>
-          <div className="ta-leg">{STATUS.map(s => <span key={s.k}><i style={{ background: s.cor }} />{s.k} <b>{nf(t.status[s.k] ?? 0)}</b></span>)}</div>
-        </div>
-        <div className="ta-st">
-          {[t, ...camps].map(c => (
-            <div className={`ta-sr${c === t ? ' tot' : ''}`} key={c.nome}>
-              <span className="sl">{c === t ? 'Todas' : nomeCurto(c.nome)}</span>
-              <span className="sb" role="img" aria-label={`${c === t ? 'Todas' : nomeCurto(c.nome)}: ${STATUS.map(s => `${s.k} ${c.status[s.k] ?? 0}`).join(', ')}`}>
-                {STATUS.map(s => {
-                  const n = c.status[s.k] ?? 0
-                  if (!n) return null
-                  const p = (n / c.leads) * 100
-                  return <span key={s.k} style={{ width: `${p}%`, background: s.cor, color: s.tinta }} title={`${s.k}: ${n} (${nf(p)}%)`}>{p >= 6 ? nf(n) : ''}</span>
-                })}
-              </span>
-              <span className="sn">{nf(c.leads)}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 4 · Por que cancelaram */}
+      {/* 2 · Por que cancelaram */}
       {t.cancelados > 0 && (
         <section className="tp-panel ta-sec" aria-labelledby="ta-canc">
           <div className="ta-head ta-head-col">
@@ -218,6 +194,30 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
           </div>
         </section>
       )}
+
+      {/* 3 · Onde os leads estão hoje */}
+      <section className="tp-panel ta-sec" aria-labelledby="ta-status">
+        <div className="ta-head">
+          <h2 id="ta-status">Onde os leads estão hoje<Dica t="Status atual na ficha. Quem recebeu cotação e voltou para Agendado aparece como Retorno após a cotação." /></h2>
+          <div className="ta-leg">{STATUS.map(s => <span key={s.k}><i style={{ background: s.cor }} />{s.k} <b>{nf(t.status[s.k] ?? 0)}</b></span>)}</div>
+        </div>
+        <div className="ta-st">
+          {[t, ...camps].map(c => (
+            <div className={`ta-sr${c === t ? ' tot' : ''}`} key={c.nome}>
+              <span className="sl">{c === t ? 'Todas' : nomeCurto(c.nome)}</span>
+              <span className="sb" role="img" aria-label={`${c === t ? 'Todas' : nomeCurto(c.nome)}: ${STATUS.map(s => `${s.k} ${c.status[s.k] ?? 0}`).join(', ')}`}>
+                {STATUS.map(s => {
+                  const n = c.status[s.k] ?? 0
+                  if (!n) return null
+                  const p = (n / c.leads) * 100
+                  return <span key={s.k} style={{ width: `${p}%`, background: s.cor, color: s.tinta }} title={`${s.k}: ${n} (${nf(p)}%)`}>{p >= 6 ? nf(n) : ''}</span>
+                })}
+              </span>
+              <span className="sn">{nf(c.leads)}</span>
+            </div>
+          ))}
+        </div>
+      </section>
       <style>{CSS}</style>
     </div>
   )
