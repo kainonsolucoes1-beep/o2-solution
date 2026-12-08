@@ -173,7 +173,6 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const t = view.total
   const recorte = (camp === 'Todas' ? '' : ` · ${nomeCurto(camp)}`) + (vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`)
   const nCanc = (f: string) => view.cancelamentos.filter(c => c.fase === f).reduce((s, c) => s + c.total, 0)
-  const maior = [...view.cancelamentos].sort((a, b) => b.total - a.total)[0]
   const maxCausa = Math.max(1, ...view.cancelamentos.map(c => c.total))
   const detCamps = (pc: Record<string, number>) => camps.filter(x => pc[x.nome]).sort((a, b) => pc[b.nome] - pc[a.nome]).map(x => `${nomeCurto(x.nome)} ${pc[x.nome]}`).join(' · ')
   // causas da fase, em ordem; acima de MAX_CAUSAS junta a cauda em "Outros"
@@ -280,12 +279,8 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
       {/* 2 · Por que cancelaram */}
       {t.cancelados > 0 && (
         <section className="tp-panel ta-sec" aria-labelledby="ta-canc">
-          <div className="ta-head ta-head-col">
+          <div className="ta-head">
             <h2 id="ta-canc">Por que cancelaram<Dica t="Motivo da ficha quando é específico. Quando é genérico (Sem retorno, Declinou, Sem interesse), a causa é lida nas anotações da atendente." /></h2>
-            <p className="ta-lede">
-              {nf(t.cancelados)} cancelados: {nf(nCanc(FASES[0]))} antes da cotação e {nf(nCanc(FASES[1]))} depois.
-              {maior && <> A maior causa: {maior.causa} ({nf(maior.total)}).</>}
-            </p>
           </div>
           <div className="ta-cgrid">
             {FASES.map(f => {
@@ -297,7 +292,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
                   {rows.length === 0 ? <p className="tp-muted tp-small">Nenhum cancelamento.</p> : rows.map((c, i) => (
                     <div className="ta-cr ta-click" key={c.nome} {...clicavel(() => abrirCausa(f, c.nome, c.causas), `Ver leads: ${c.nome}`)}>
                       <span className="cl">{c.nome}</span>
-                      <span className="cv"><b>{nf(c.n)}</b> {pctDe(c.n, tot)}</span>
+                      <span className="cv"><b>{nf(c.n)}</b><i>{pctDe(c.n, tot)}</i></span>
                       <span className="ct"><span className={`cb${i === 0 ? ' top' : ''}`} style={{ width: `${(c.n / maxCausa) * 100}%` }} /></span>
                       {c.det && <span className="cd">{c.det}</span>}
                     </div>
@@ -380,19 +375,18 @@ html.dark .ta-fx .s{color:color-mix(in srgb,var(--c) 45%,#fff)}
 .ta-ftot small{font-size:12px}
 .ta-ftot .v{font-size:17px;color:var(--text-1);font-variant-numeric:tabular-nums}
 .ta-tw{overflow-x:auto}
-.ta-lede{margin:4px 0 0;font-size:14px;color:var(--text-muted)}
-.ta-head-col{flex-direction:column;align-items:flex-start;gap:0}
 .ta-leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--text-muted)}
 .ta-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .ta-leg b{color:var(--text-1);font-weight:600;margin-left:2px}
 .ta-cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px 32px}
-.ta-cbox h3{display:flex;justify-content:space-between;font-size:13px;font-weight:600;padding-bottom:8px;border-bottom:1px solid var(--border);margin:0 0 6px}
-.ta-cbox h3 .n{color:var(--text-muted);font-variant-numeric:tabular-nums}
-.ta-cr{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:4px 12px;padding:6px 0}
-.ta-cr .cl{font-size:14px}
-.ta-cr .cv{text-align:right;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.ta-cr .cv b{color:var(--text-1);font-size:13px;font-weight:600}
-.ta-cr .ct{height:6px;background:var(--bg-subtle);border-radius:3px;overflow:hidden}
+.ta-cbox h3{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);padding-bottom:8px;border-bottom:1px solid var(--border);margin:0 0 4px}
+.ta-cbox h3 .n{font-size:13px;letter-spacing:0;color:var(--text-1);font-variant-numeric:tabular-nums}
+.ta-cr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:8px 0}
+.ta-cr .cl{font-size:14px;color:var(--text-1)}
+.ta-cr .cv{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ta-cr .cv b{color:var(--text-1);font-size:14px;font-weight:600}
+.ta-cr .cv i{font-style:normal;min-width:30px;text-align:right}
+.ta-cr .ct{grid-column:1/-1;height:4px;background:var(--bg-subtle);border-radius:2px;overflow:hidden}
 .ta-cr .cb{display:block;height:100%;border-radius:3px;background:#93C5FD}
 .ta-cr .cb.top{background:#2563EB}
 .ta-cr .cd{grid-column:1/-1;font-size:12px;color:var(--text-muted)}
