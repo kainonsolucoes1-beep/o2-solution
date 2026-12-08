@@ -9,7 +9,7 @@ import LeadsListaModal, { type ListaLead } from '../components/LeadsListaModal'
 type Plataforma = 'meta' | 'google'
 interface Camp {
   nome: string; leads: number; mql: number; uma_vida: number; sql: number; cotacoes: number
-  andamento: number; andamento_proposta: number; andamento_retorno: number; valor_andamento: number
+  andamento: number; andamento_proposta: number; andamento_retorno: number; valor_andamento: number; negociacao: number
   vendas: number; cancelados: number; cancelados_antes: number; cancelados_apos: number; vendas_canceladas: number
   status: Record<string, number>
 }
@@ -39,6 +39,7 @@ const ETAPAS: { k: keyof Camp; nome: string; dica: string }[] = [
   { k: 'sql', nome: 'SQL', dica: 'Conversou com a atendente e não foi cancelado, ou já recebeu cotação.' },
   { k: 'cotacoes', nome: 'Cotações enviadas no período', dica: 'Leads do período que passaram por Proposta. Cada lead conta uma vez.' },
   { k: 'andamento', nome: 'Cotações em andamento', dica: 'Recebeu cotação, não foi cancelada e não virou venda. Inclui quem voltou para Agendado com retorno marcado.' },
+  { k: 'negociacao', nome: 'Em negociação', dica: 'Leads com temperatura Quente que não foram cancelados nem vendidos.' },
   { k: 'vendas', nome: 'Vendas', dica: 'Emitida, fechada ou com data de venda.' },
 ]
 
@@ -61,9 +62,9 @@ const VIDAS: { id: Vidas; nome: string; sub: string }[] = [
   { id: '1', nome: 'Só 1 vida', sub: 'só 1 vida' },
 ]
 const CAMPOS_FUNIL = ['leads', 'mql', 'uma_vida', 'sql', 'cotacoes', 'andamento', 'andamento_proposta', 'andamento_retorno',
-  'vendas', 'cancelados', 'cancelados_antes', 'cancelados_apos', 'vendas_canceladas'] as const
+  'negociacao', 'vendas', 'cancelados', 'cancelados_antes', 'cancelados_apos', 'vendas_canceladas'] as const
 const campVazia = (nome: string): Camp => ({
-  nome, leads: 0, mql: 0, uma_vida: 0, sql: 0, cotacoes: 0, andamento: 0, andamento_proposta: 0, andamento_retorno: 0,
+  nome, leads: 0, mql: 0, uma_vida: 0, sql: 0, cotacoes: 0, andamento: 0, andamento_proposta: 0, andamento_retorno: 0, negociacao: 0,
   valor_andamento: 0, vendas: 0, cancelados: 0, cancelados_antes: 0, cancelados_apos: 0, vendas_canceladas: 0, status: {},
 })
 // Reconta a análise só com os leads do recorte de vidas (as marcas de cada lead vêm do backend).
@@ -323,7 +324,7 @@ const CSS = `
 .ta-fr .trk{display:flex;justify-content:center;height:28px}
 .ta-fr .bar{height:100%;border-radius:4px;min-width:3px;transition:width .3s}
 .ta-fr .s0{background:var(--none)}.ta-fr .s1{background:var(--hot)}.ta-fr .s2{background:var(--warm)}.ta-fr .s3{background:var(--warm);opacity:.85}
-.ta-fr .s4{background:var(--coldp)}.ta-fr .s5{background:#059669}.ta-fr .canc{background:var(--danger)}
+.ta-fr .s4{background:var(--coldp)}.ta-fr .s5{background:var(--cold)}.ta-fr .s6{background:#059669}.ta-fr .canc{background:var(--danger)}
 .ta-fr-1v{padding:2px 0}
 .ta-fr-1v .lab{font-size:13px;color:var(--text-muted);padding-left:16px}
 .ta-fr-1v .q{font-weight:500;font-size:13px}
