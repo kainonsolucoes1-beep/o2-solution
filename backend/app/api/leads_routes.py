@@ -34,7 +34,7 @@ from app.schemas.lead import (
     NoteCreateRequest, NoteCreateResponse,
     NoteResponse, NotesListResponse, NoteUpdateRequest, NoteUpdateResponse,
     StatusHistoryItem, StatusHistoryResponse,
-    ScheduleCreateRequest, ScheduleItem, ScheduleHistoryResponse,
+    ScheduleCreateRequest, ScheduleItem, ScheduleHistoryResponse, RescheduleRequest,
     AgendaItem, AgendaResponse, AgendaAlertsResponse, AgendaAlertItem, AgendaAlertsListResponse,
     LeadReceitaUpdateRequest, LeadReceitaUpdateResponse,
     ParcelaRequest, ParcelaUpdateRequest, ParcelaResponse, ParcelasListResponse,
@@ -1916,6 +1916,51 @@ def create_schedule(
         lead.status = "qualificado"
         lead.updated_at = now
 
+    db.commit()
+    db.refresh(schedule)
+    return schedule
+
+
+@router.post("/leads/{lead_id}/reschedule", response_model=ScheduleItem)
+def reschedule_lead(
+    lead_id: str,
+    body: RescheduleRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Reagendar arrastando na Agenda (04/12/2026): o agendamento antigo fica
+    substituído (inativo, sem conclusão), entra o novo no mesmo tipo e uma
+    anotação obrigatória "Reagendado de X para Y". Status do lead não muda.
+    Só para o futuro, nunca para trás."""
+    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead não encontrado")
+    _assert_renutricao_unlocked(lead, current_user)
+    texto = (body.note or "").strip()
+    if not texto:
+        raise HTTPException(status_code=422, detail="A anotação é obrigatória para reagendar.")
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    novo = _fora_do_expediente_para_9h(body.scheduled_at)
+    if novo <= now:
+        raise HTTPException(status_code=422, detail="Não é possível reagendar para trás.")
+    anterior = db.query(LeadSchedule).filter(
+        LeadSchedule.id == body.schedule_id, LeadSchedule.lead_id == lead.id, LeadSchedule.is_active.is_(True)
+    ).first()
+    if not anterior:
+        raise HTTPException(status_code=409, detail="Este agendamento já foi alterado. Atualize a agenda.")
+
+    db.query(LeadSchedule).filter(
+        LeadSchedule.lead_id == lead.id, LeadSchedule.is_active.is_(True)
+    ).update({"is_active": False})
+    quem = current_user.first_name or current_user.username
+    schedule = LeadSchedule(lead_id=lead.id, scheduled_at=novo, created_by=quem, tipo=anterior.tipo)
+    db.add(schedule)
+    de, para = anterior.scheduled_at - BR_OFFSET, novo - BR_OFFSET
+    db.add(LeadNote(
+        lead_id=lead.id, user_id=current_user.id,
+        content=f"Reagendado de {de:%d/%m/%Y %H:%M} para {para:%d/%m/%Y %H:%M}\n{texto}",
+    ))
+    lead.updated_at = now  # anotar é atuar: a coluna "Atualização" acompanha
     db.commit()
     db.refresh(schedule)
     return schedule
