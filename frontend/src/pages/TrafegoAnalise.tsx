@@ -43,6 +43,11 @@ const ETAPAS: { k: keyof Camp; nome: string; dica: string }[] = [
   { k: 'vendas', nome: 'Vendas', dica: 'Emitida, fechada ou com data de venda.' },
 ]
 
+// faixas do funil: azul escurecendo para o claro, Vendas em verde (mesma família do Fluxo de vendas)
+const COR_ETAPA: Record<string, string> = {
+  leads: '#1E3A8A', mql: '#1E40AF', sql: '#1D4ED8', cotacoes: '#2563EB', andamento: '#3B6FE0', negociacao: '#4F7FE6', vendas: '#047857',
+}
+
 const SITUACOES = [
   { id: 'jogo', nome: 'Ainda em jogo', cor: '#2563EB', status: ['Novo', 'Em atendimento, sem cotação', 'Proposta enviada', 'Retorno após a cotação'] },
   { id: 'venda', nome: 'Viraram venda', cor: '#047857', status: ['Venda'] },
@@ -213,6 +218,11 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const etapas = organico
     ? ETAPAS.filter(e => e.k !== 'mql').map(e => (e.k === 'sql' ? { ...e, dica: 'Recebeu cotação (passou por Proposta), mesmo que depois tenha voltado de status ou sido cancelado.' } : e))
     : ETAPAS
+  // R$ de cada etapa = soma do valor da cotação dos leads dela
+  const valores: Record<string, number> = {}
+  for (const l of view.leads) for (const k of l.etapas) valores[k] = (valores[k] ?? 0) + (l.value_potential || 0)
+  const valorDe = (k: string) => valores[k] ?? 0
+  const passo = 30 / etapas.length // a última faixa fecha em 40% da largura
 
   return (
     <div className="ta" style={{ opacity: loading ? 0.6 : 1 }}>
@@ -223,42 +233,47 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
         <div className="ta-head">
           <h2 id="ta-funil">Funil de vendas</h2>
         </div>
-        <div className="ta-fun" role="table" aria-label="Funil de vendas">
-          <div className="ta-fr hd" role="row"><span role="columnheader">Etapa</span><span /><span className="c" role="columnheader">Qtd.</span><span className="c hs" role="columnheader">% dos leads</span><span className="c hs" role="columnheader">Da etapa anterior</span></div>
+        {/* mesmo desenho do Funil de vendas do Fluxo de vendas: faixa + quantidade + R$ */}
+        <div className="ta-frs">
           {etapas.map((e, i) => {
-            const v = linha[e.k] as number, prev = i ? linha[etapas[i - 1].k] as number : 0
+            const v = linha[e.k] as number
+            // passagem: da etapa anterior; Vendas compara com as cotações enviadas
+            const baseK = e.k === 'vendas' ? 'cotacoes' : i ? etapas[i - 1].k : null
+            const passTxt = baseK ? `${pctDe(v, linha[baseK] as number)} ${e.k === 'vendas' ? 'das cotações' : 'da etapa anterior'}` : ''
+            const a = (i * passo).toFixed(1), b = ((i + 1) * passo).toFixed(1)
             return (
               <Fragment key={e.k}>
-                <div className="ta-fr ta-click" role="row" {...clicavel(() => abrirEtapa(e.k, e.nome), `Ver leads: ${e.nome}`)}>
-                  <span className="lab" role="rowheader">{e.nome}<Dica t={e.dica} /></span>
-                  <span className="trk"><span className={`bar s${ETAPAS.findIndex(x => x.k === e.k)}`} style={{ width: `${linha.leads ? (v / linha.leads) * 100 : 0}%` }} /></span>
-                  <span className="c q">{nf(v)}</span>
-                  <span className="c p hs">{i ? pctDe(v, linha.leads) : '100%'}</span>
-                  <span className="c p hs">{i ? pctDe(v, prev) : ''}</span>
+                <div className="ta-fx" {...clicavel(() => abrirEtapa(e.k, e.nome), `Ver leads: ${e.nome}, ${v} ${v === 1 ? 'lead' : 'leads'}, ${brl(valorDe(e.k))}`)} role="button"
+                  style={{ '--c': COR_ETAPA[e.k], '--a': `${a}%`, '--b': `${b}%` } as React.CSSProperties}>
+                  <span className="band"><b>{e.nome}</b><small>{nf(v)} {v === 1 ? 'lead' : 'leads'}</small></span>
+                  <span className="info">
+                    <span className="tx">
+                      <span className="s">{i ? `${pctDe(v, linha.leads)} dos leads` : 'entraram no período'}<Dica t={e.dica} /></span>
+                      {(passTxt || e.k === 'andamento') && (
+                        <span className="d">
+                          {passTxt && <>↓ {passTxt}</>}
+                          {e.k === 'andamento' && <> · {nf(linha.andamento_proposta)} em Proposta · {nf(linha.andamento_retorno)} com retorno</>}
+                        </span>
+                      )}
+                    </span>
+                    <span className="v">{brl(valorDe(e.k))}</span>
+                  </span>
                 </div>
-                {e.k === 'mql' && vidas === 'todas' && (
-                  <div className="ta-fr ta-fr-1v ta-click" role="row" {...clicavel(() => abrirEtapa('uma_vida', 'Só 1 vida'), 'Ver leads: só 1 vida')}>
-                    <span className="lab" role="rowheader">só 1 vida<Dica t="Plano para 1 vida. Fica fora do MQL." /></span>
-                    <span className="trk"><span className="bar" style={{ width: `${linha.leads ? (linha.uma_vida / linha.leads) * 100 : 0}%` }} /></span>
-                    <span className="c q">{nf(linha.uma_vida)}</span>
-                    <span className="c p hs">{pctDe(linha.uma_vida, linha.leads)}</span>
-                    <span className="c p hs" />
+                {e.k === 'mql' && vidas === 'todas' && linha.uma_vida > 0 && (
+                  <div className="ta-fx-1v">
+                    <span />
+                    <button className="tp-link" onClick={() => abrirEtapa('uma_vida', 'Só 1 vida')}>{nf(linha.uma_vida)} só com 1 vida (fora do MQL)</button>
                   </div>
                 )}
               </Fragment>
             )
           })}
-          <div className="ta-fr cx ta-click" role="row" {...clicavel(() => abrirEtapa('cancelados', 'Cancelados'), 'Ver leads: Cancelados')}>
-            <span className="lab" role="rowheader">Cancelados<Dica t="Status Venda não realizada." /></span>
-            <span className="trk"><span className="bar canc" style={{ width: `${linha.leads ? (linha.cancelados / linha.leads) * 100 : 0}%` }} /></span>
-            <span className="c q">{nf(linha.cancelados)}</span>
-            <span className="c p hs">{pctDe(linha.cancelados, linha.leads)}</span>
-            <span className="c p hs" />
-          </div>
         </div>
-        <div className="ta-subs">
-          <span>Em andamento: <b>{nf(linha.andamento_proposta)}</b> em Proposta · <b>{nf(linha.andamento_retorno)}</b> com retorno agendado · <b>{brl(linha.valor_andamento)}</b> em aberto</span>
-          <span>Cancelados: <b>{nf(linha.cancelados_antes)}</b> antes da cotação · <b>{nf(linha.cancelados_apos)}</b> após a cotação · <b>{nf(linha.vendas_canceladas)}</b> vendas canceladas (estorno)</span>
+        <div className="ta-ftot ta-click" {...clicavel(() => abrirEtapa('cancelados', 'Cancelados'), `Ver leads: Cancelados, ${linha.cancelados}`)} role="button">
+          <span className="l"><b className="cx">Cancelados</b> {nf(linha.cancelados)} {linha.cancelados === 1 ? 'lead' : 'leads'} ({pctDe(linha.cancelados, linha.leads)})
+            <small>{nf(linha.cancelados_antes)} antes da cotação · {nf(linha.cancelados_apos)} após · {nf(linha.vendas_canceladas)} {linha.vendas_canceladas === 1 ? 'estorno' : 'estornos'}</small>
+          </span>
+          <b className="v">{brl(valorDe('cancelados'))}</b>
         </div>
       </section>
 
@@ -343,25 +358,27 @@ const CSS = `
 .ta-head h2{display:flex;align-items:center}
 .ta-dica{margin-left:6px;color:var(--text-subtle);font-size:13px;font-weight:400;cursor:help}
 .ta-select{height:36px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:var(--tp-surface);color:var(--text-1);font:inherit;font-size:14px}
-.ta-fr{display:grid;grid-template-columns:minmax(150px,230px) 1fr 64px 96px 120px;gap:12px;align-items:center;padding:5px 0}
-.ta-fr.hd{font-size:12px;color:var(--text-muted);padding-bottom:8px}
-.ta-fr .c{text-align:right;font-variant-numeric:tabular-nums}
-.ta-fr .lab{font-size:14px;display:flex;align-items:center}
-.ta-fr .q{font-weight:600}
-.ta-fr .p{font-size:12px;color:var(--text-muted)}
-.ta-fr .trk{display:flex;justify-content:center;height:28px}
-.ta-fr .bar{height:100%;border-radius:4px;min-width:3px;transition:width .3s}
-.ta-fr .s0{background:var(--none)}.ta-fr .s1{background:var(--hot)}.ta-fr .s2{background:var(--warm)}.ta-fr .s3{background:var(--warm);opacity:.85}
-.ta-fr .s4{background:var(--coldp)}.ta-fr .s5{background:var(--cold)}.ta-fr .s6{background:#059669}.ta-fr .canc{background:var(--danger)}
-.ta-fr-1v{padding:2px 0}
-.ta-fr-1v .lab{font-size:13px;color:var(--text-muted);padding-left:16px}
-.ta-fr-1v .q{font-weight:500;font-size:13px}
-.ta-fr-1v .trk{height:12px}
-.ta-fr-1v .bar{background:var(--bg-subtle);box-shadow:inset 0 0 0 1px var(--border)}
-.ta-fr.cx{border-top:1px dashed var(--border);margin-top:8px;padding-top:12px}
-.ta-fr.cx .lab{color:var(--danger)}
-.ta-subs{display:flex;flex-direction:column;gap:4px;margin-top:12px;font-size:12px;color:var(--text-muted)}
-.ta-subs b{color:var(--text-1);font-weight:600}
+.ta-frs{display:grid;gap:6px}
+.ta-fx{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:26px;cursor:pointer;border-radius:8px}
+.ta-fx .band{height:58px;display:grid;place-content:center;text-align:center;color:#fff;background:color-mix(in srgb,var(--c) 84%,var(--bg-card));clip-path:polygon(var(--a) 0,calc(100% - var(--a)) 0,calc(100% - var(--b)) 100%,var(--b) 100%);transition:background .15s}
+.ta-fx .band b{font-size:14px;font-weight:700}
+.ta-fx .band small{font-size:12px;font-weight:500;opacity:.92}
+.ta-fx .info{display:flex;justify-content:space-between;align-items:center;gap:14px;border-left:3px solid var(--c);padding:0 12px 0 14px;border-radius:0 8px 8px 0;transition:background .15s;min-width:0}
+.ta-fx .tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ta-fx .s{font-size:12.5px;font-weight:600;color:var(--c);display:flex;align-items:center}
+html.dark .ta-fx .s{color:color-mix(in srgb,var(--c) 45%,#fff)}
+.ta-fx .d{font-size:12px;color:var(--text-muted)}
+.ta-fx .v{font-size:19px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ta-fx:hover .band,.ta-fx:focus-visible .band{background:var(--c)}
+.ta-fx:hover .info,.ta-fx:focus-visible .info{background:color-mix(in srgb,var(--c) 8%,transparent)}
+.ta-fx:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ta-fx-1v{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:26px;margin:-2px 0 2px}
+.ta-fx-1v .tp-link{justify-self:start;font-size:12px;padding-left:17px}
+.ta-ftot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--border);margin-top:16px;padding-top:14px;padding-bottom:6px;font-size:13px;color:var(--text-muted)}
+.ta-ftot .l{display:flex;flex-direction:column;gap:2px}
+.ta-ftot .cx{color:var(--danger);font-weight:600;margin-right:4px}
+.ta-ftot small{font-size:12px}
+.ta-ftot .v{font-size:17px;color:var(--text-1);font-variant-numeric:tabular-nums}
 .ta-tw{overflow-x:auto}
 .ta-lede{margin:4px 0 0;font-size:14px;color:var(--text-muted)}
 .ta-head-col{flex-direction:column;align-items:flex-start;gap:0}
@@ -398,8 +415,7 @@ const CSS = `
 .ta-sr .v b{font-size:13px;color:var(--text-1);font-weight:600}
 @media (max-width:720px){
   .ta-sec{padding:16px}
-  .ta-fr{grid-template-columns:110px 1fr 48px}
-  .ta-fr .hs{display:none}
+  .ta-fx,.ta-fx-1v{grid-template-columns:1fr;gap:6px}
   .ta-sr{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px}
   .ta-sr .sl{grid-column:1/-1}
   .ta-sr .sn,.ta-sr.hd span:first-child{display:none}
