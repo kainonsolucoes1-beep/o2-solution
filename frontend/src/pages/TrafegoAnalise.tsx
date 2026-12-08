@@ -43,15 +43,12 @@ const ETAPAS: { k: keyof Camp; nome: string; dica: string }[] = [
   { k: 'vendas', nome: 'Vendas', dica: 'Emitida, fechada ou com data de venda.' },
 ]
 
-// um tom de azul que escurece conforme o lead avança; cancelado cinza, venda verde
-const STATUS: { k: string; cor: string; tinta: string }[] = [
-  { k: 'Novo', cor: '#DBEAFE', tinta: '#1E3A8A' },
-  { k: 'Em atendimento, sem cotação', cor: '#93C5FD', tinta: '#1E3A8A' },
-  { k: 'Proposta enviada', cor: '#2563EB', tinta: '#fff' },
-  { k: 'Retorno após a cotação', cor: '#1E3A8A', tinta: '#fff' },
-  { k: 'Venda', cor: '#047857', tinta: '#fff' },
-  { k: 'Cancelado', cor: '#CBD5E1', tinta: '#1F2937' },
-]
+const SITUACOES = [
+  { id: 'jogo', nome: 'Ainda em jogo', cor: '#2563EB', status: ['Novo', 'Em atendimento, sem cotação', 'Proposta enviada', 'Retorno após a cotação'] },
+  { id: 'venda', nome: 'Viraram venda', cor: '#047857', status: ['Venda'] },
+  { id: 'canc', nome: 'Cancelados', cor: '#94A3B8', status: ['Cancelado'] },
+] as const
+const MAX_PONTOS = 8 // Onde estão hoje: o resto vira "Outros"
 const MAX_CAUSAS = 6 // por fase; o resto vira "Outros"
 const FASES = ['Antes da cotação', 'Após a cotação']
 
@@ -197,6 +194,20 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
     onClick: abrir, tabIndex: 0, 'aria-label': rotulo,
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir() } },
   })
+  // Onde estão hoje: Todas + os 8 maiores pontos + "Outros"
+  const ordenadas = [...camps].sort((a, b) => b.leads - a.leads)
+  const somaStatus = (cs: Camp[]) => cs.reduce((acc, c) => { for (const [k, n] of Object.entries(c.status)) acc[k] = (acc[k] ?? 0) + n; return acc }, {} as Record<string, number>)
+  const linhaSt = (nome: string, cs: Camp[], tot = false) => ({ nome, leads: cs.reduce((s, c) => s + c.leads, 0), status: somaStatus(cs), membros: cs.map(c => c.nome), tot })
+  const linhasStatus = [
+    ...(camp === 'Todas' ? [linhaSt('Todas', camps, true)] : []),
+    ...(ordenadas.length > MAX_PONTOS + 1
+      ? [...ordenadas.slice(0, MAX_PONTOS).map(c => linhaSt(nomeCurto(c.nome), [c])), linhaSt(`Outros ${ordenadas.length - MAX_PONTOS} ${organico ? 'pontos' : 'campanhas'}`, ordenadas.slice(MAX_PONTOS))]
+      : ordenadas.map(c => linhaSt(nomeCurto(c.nome), [c]))),
+  ]
+  const abrirSituacao = (g: typeof SITUACOES[number], r: { nome: string; membros: string[]; tot: boolean }) => setLista({
+    titulo: g.nome, subtitulo: `${r.tot ? (camp === 'Todas' ? todasTxt : nomeCurto(camp)) : r.nome}${vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`} · ${periodo}`,
+    leads: view.leads.filter(l => g.status.includes(l.situacao) && r.membros.includes(l.campanha)),
+  })
   const nunca = view.esforco['Nunca conseguimos falar']
   // Orgânico: sem MQL (os sites não trazem vidas) e SQL = recebeu cotação
   const etapas = organico
@@ -287,22 +298,28 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
       {/* 3 · Onde os leads estão hoje */}
       <section className="tp-panel ta-sec" aria-labelledby="ta-status">
         <div className="ta-head">
-          <h2 id="ta-status">Onde os leads estão hoje<Dica t="Status atual na ficha. Quem recebeu cotação e voltou para Agendado aparece como Retorno após a cotação." /></h2>
-          <div className="ta-leg">{STATUS.map(s => <span key={s.k}><i style={{ background: s.cor }} />{s.k} <b>{nf(t.status[s.k] ?? 0)}</b></span>)}</div>
+          <h2 id="ta-status">Onde os leads estão hoje<Dica t="Status atual na ficha. Ainda em jogo: novo, em atendimento, proposta enviada ou retorno após a cotação." /></h2>
         </div>
-        <div className="ta-st">
-          {(camp === 'Todas' ? [t, ...camps] : camps).map(c => (
-            <div className={`ta-sr${c === t ? ' tot' : ''}`} key={c.nome}>
-              <span className="sl">{c === t ? 'Todas' : nomeCurto(c.nome)}</span>
-              <span className="sb" role="img" aria-label={`${c === t ? 'Todas' : nomeCurto(c.nome)}: ${STATUS.map(s => `${s.k} ${c.status[s.k] ?? 0}`).join(', ')}`}>
-                {STATUS.map(s => {
-                  const n = c.status[s.k] ?? 0
-                  if (!n) return null
-                  const p = (n / c.leads) * 100
-                  return <span key={s.k} style={{ width: `${p}%`, background: s.cor, color: s.tinta }} title={`${s.k}: ${n} (${nf(p)}%)`}>{p >= 6 ? nf(n) : ''}</span>
-                })}
-              </span>
-              <span className="sn">{nf(c.leads)}</span>
+        <div className="ta-st" role="table" aria-label="Onde os leads estão hoje">
+          <div className="ta-sr hd" role="row">
+            <span role="columnheader">{organico ? 'Ponto de conversão' : 'Campanha'}</span>
+            <span className="sn" role="columnheader">Leads</span>
+            {SITUACOES.map(g => <span key={g.id} role="columnheader">{g.nome}</span>)}
+          </div>
+          {linhasStatus.map(r => (
+            <div className={`ta-sr${r.tot ? ' tot' : ''}`} role="row" key={r.nome}>
+              <span className="sl" role="rowheader">{r.nome}</span>
+              <span className="sn">{nf(r.leads)}</span>
+              {SITUACOES.map(g => {
+                const n = g.status.reduce((s, k) => s + (r.status[k] ?? 0), 0)
+                const p = r.leads ? (n / r.leads) * 100 : 0
+                return (
+                  <span className="sc ta-click" key={g.id} {...clicavel(() => abrirSituacao(g, r), `Ver leads: ${g.nome}, ${r.nome}`)}>
+                    <span className="trk"><span style={{ width: `${p}%`, background: g.cor }} /></span>
+                    <span className="v"><b>{nf(p)}%</b> ({nf(n)})</span>
+                  </span>
+                )
+              })}
             </div>
           ))}
         </div>
@@ -366,18 +383,26 @@ const CSS = `
 .ta-click:hover{background:var(--bg-subtle)}
 .ta-click:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ta-nota{margin:10px 0 0;font-size:12px;color:var(--text-muted)}
-.ta-st{display:flex;flex-direction:column;gap:10px}
-.ta-sr{display:grid;grid-template-columns:minmax(130px,190px) minmax(0,1fr) 48px;gap:14px;align-items:center}
-.ta-sr .sl{font-size:14px}
+.ta-st{display:flex;flex-direction:column}
+.ta-sr{display:grid;grid-template-columns:minmax(150px,240px) 52px repeat(3,minmax(0,1fr));gap:20px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border-lt)}
+.ta-sr.hd{font-size:12px;color:var(--text-muted);border-bottom-color:var(--border);padding-top:0}
+.ta-sr.tot{background:var(--bg-subtle);margin-inline:-8px;padding-inline:8px;border-radius:6px}
+.ta-sr .sl{font-size:14px;overflow-wrap:anywhere}
 .ta-sr.tot .sl{font-weight:600}
 .ta-sr .sn{text-align:right;font-size:13px;color:var(--text-muted);font-variant-numeric:tabular-nums}
-.ta-sr .sb{display:flex;height:28px;border-radius:6px;overflow:hidden;background:var(--bg-subtle)}
-.ta-sr .sb span{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;box-shadow:inset -1px 0 0 var(--tp-surface)}
+.ta-sr .sc{display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:10px;align-items:center;padding-block:4px}
+.ta-sr .trk{height:8px;border-radius:4px;background:var(--bg-subtle);overflow:hidden}
+.ta-sr.tot .trk{background:var(--tp-surface)}
+.ta-sr .trk span{display:block;height:100%;border-radius:4px}
+.ta-sr .v{font-size:12px;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ta-sr .v b{font-size:13px;color:var(--text-1);font-weight:600}
 @media (max-width:720px){
   .ta-sec{padding:16px}
   .ta-fr{grid-template-columns:110px 1fr 48px}
   .ta-fr .hs{display:none}
-  .ta-sr{grid-template-columns:1fr 40px}
+  .ta-sr{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px}
   .ta-sr .sl{grid-column:1/-1}
+  .ta-sr .sn,.ta-sr.hd span:first-child{display:none}
+  .ta-sr .sc{grid-template-columns:1fr}
 }
 `
