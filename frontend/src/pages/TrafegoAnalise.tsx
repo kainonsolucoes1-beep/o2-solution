@@ -283,7 +283,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
         </div>
         <div className="ta-ftot ta-click" {...clicavel(() => abrirEtapa('cancelados', 'Cancelados'), `Ver leads: Cancelados, ${linha.cancelados}`)} role="button">
           <span className="l"><b className="cx">Cancelados</b> {nf(linha.cancelados)} {linha.cancelados === 1 ? 'lead' : 'leads'} ({pctDe(linha.cancelados, linha.leads)})
-            <small>{nf(linha.cancelados_antes)} antes da cotação · {nf(linha.cancelados_apos)} após · {nf(linha.vendas_canceladas)} {linha.vendas_canceladas === 1 ? 'estorno' : 'estornos'}</small>
+            <small>{nf(linha.cancelados_antes)} antes da cotação<i className="sep">|</i>{nf(linha.cancelados_apos)} após<i className="sep">|</i>{nf(linha.vendas_canceladas)} {linha.vendas_canceladas === 1 ? 'estorno' : 'estornos'}</small>
           </span>
           <b className="v">{brl(valorDe('cancelados'))}</b>
         </div>
@@ -392,6 +392,7 @@ html.dark .ta-fx .s{color:color-mix(in srgb,var(--c) 45%,#fff)}
 .ta-ftot .l{display:flex;flex-direction:column;gap:2px}
 .ta-ftot .cx{color:var(--danger);font-weight:600;margin-right:4px}
 .ta-ftot small{font-size:12px}
+.ta-ftot .sep{font-style:normal;color:var(--text-subtle);margin:0 10px}
 .ta-ftot .v{font-size:17px;color:var(--text-1);font-variant-numeric:tabular-nums}
 .ta-tw{overflow-x:auto}
 .ta-leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--text-muted)}
