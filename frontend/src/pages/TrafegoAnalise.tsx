@@ -6,7 +6,7 @@ import LeadsListaModal, { type ListaLead } from '../components/LeadsListaModal'
 // Funil (MQL → SQL → cotação → em andamento → venda), onde os leads estão hoje e por que
 // cancelaram. Conta os leads que ENTRARAM no período e mostra a situação deles hoje.
 
-type Plataforma = 'meta' | 'google'
+type Plataforma = 'meta' | 'google' | 'organico'
 interface Camp {
   nome: string; leads: number; mql: number; uma_vida: number; sql: number; cotacoes: number
   andamento: number; andamento_proposta: number; andamento_retorno: number; valor_andamento: number; negociacao: number

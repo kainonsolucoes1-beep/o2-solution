@@ -27,6 +27,8 @@ interface Dados {
 }
 
 const PLATS: { id: Plataforma; nome: string }[] = [{ id: 'meta', nome: 'Meta Ads' }, { id: 'google', nome: 'Google Ads' }]
+type PlataformaAnalise = Plataforma | 'organico'
+const ORGANICO: { id: PlataformaAnalise; nome: string } = { id: 'organico', nome: 'Orgânico' }
 const TEMP = [{ k: 'Quentes', c: 'hot' }, { k: 'Mornos', c: 'warm' }, { k: 'Frios plus', c: 'coldp' }, { k: 'Frios', c: 'cold' }, { k: 'Sem classif.', c: 'none' }]
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
@@ -132,7 +134,12 @@ function indFmt(k: IndKey, v: number | null) {
 
 export default function TrafegoPago() {
   const navigate = useNavigate()
-  const [plat, setPlat] = useState<Plataforma>(() => (lsGet('tp-plat') === 'google' ? 'google' : 'meta'))
+  const [vista, setVista] = useState<'geral' | 'analise'>(() => (lsGet('tp-vista') === 'analise' ? 'analise' : 'geral'))
+  // Orgânico só existe na Análise da campanha (a Visão geral depende de verba/CPL)
+  const [plat, setPlat] = useState<PlataformaAnalise>(() => {
+    const s = lsGet('tp-plat')
+    return s === 'google' ? 'google' : s === 'organico' && lsGet('tp-vista') === 'analise' ? 'organico' : 'meta'
+  })
   const [mes, setMes] = useState(mesIso())
   const [data, setData] = useState<Dados | null>(null)
   const [loading, setLoading] = useState(true)
@@ -143,11 +150,14 @@ export default function TrafegoPago() {
   const [verbaTxt, setVerbaTxt] = useState('')
   const [verbaErro, setVerbaErro] = useState(false)
   const [lancar, setLancar] = useState(false)
-  const [vista, setVista] = useState<'geral' | 'analise'>(() => (lsGet('tp-vista') === 'analise' ? 'analise' : 'geral'))
   const genRef = useRef(0)
-  function trocaVista(v: 'geral' | 'analise') { setVista(v); lsSet('tp-vista', v) }
+  function trocaVista(v: 'geral' | 'analise') {
+    setVista(v); lsSet('tp-vista', v)
+    if (v === 'geral' && plat === 'organico') { setPlat('meta'); lsSet('tp-plat', 'meta') }
+  }
 
   function fetchData(silencioso = false) {
+    if (plat === 'organico') return
     const gen = ++genRef.current
     if (!silencioso) { setLoading(true); setError(false) }
     api.get<Dados>('/api/v1/financeiro/trafego/campanhas', { params: { plataforma: plat, mes } })
@@ -157,7 +167,7 @@ export default function TrafegoPago() {
   }
   useEffect(() => fetchData(), [plat, mes])
 
-  function trocaPlat(p: Plataforma) { setPlat(p); lsSet('tp-plat', p); setEditVerba(false) }
+  function trocaPlat(p: PlataformaAnalise) { setPlat(p); lsSet('tp-plat', p); setEditVerba(false) }
   function trocaInd(k: IndKey) { setInd(k); lsSet('tp-ind', k) }
 
   function salvarVerba() {
@@ -193,7 +203,7 @@ export default function TrafegoPago() {
         <div className="tp-hright">
           <VerComoSlot />
           <div className="tp-tabs" role="group" aria-label="Plataforma">
-            {PLATS.map(p => (
+            {(vista === 'analise' ? [...PLATS, ORGANICO] : PLATS).map(p => (
               <button key={p.id} aria-pressed={plat === p.id} onClick={() => trocaPlat(p.id)}><span className="pdot" />{p.nome}</button>
             ))}
           </div>
