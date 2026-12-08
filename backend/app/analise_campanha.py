@@ -152,11 +152,13 @@ def _vazio(nome: str) -> dict:
     return d
 
 
-def agregar(leads: Iterable[dict], venda_statuses: set[str]) -> dict:
+def agregar(leads: Iterable[dict], venda_statuses: set[str], sql_por_cotacao: bool = False) -> dict:
     """`leads`: dicts com campanha, status, vidas, valor, vendido (bool), estorno (bool),
     cotou (bool: passou por Proposta), notas (lista, mais recente primeiro),
     motivo, dias_ate_cancelar, temperatura (perception); opcional `id` -- quem tem id volta em `marcas` (etapas do
-    funil em que o lead conta + causa do cancelamento), para a tela listar os leads."""
+    funil em que o lead conta + causa do cancelamento), para a tela listar os leads.
+    `sql_por_cotacao` (Orgânico): SQL = recebeu cotação, mesmo que tenha voltado de status
+    ou cancelado depois -- sem a regra de conversa."""
     camps: dict[str, dict] = {}
     marcas: list[dict] = []
     canc = defaultdict(lambda: defaultdict(int))  # (fase, causa) -> campanha -> n
@@ -174,7 +176,7 @@ def agregar(leads: Iterable[dict], venda_statuses: set[str]) -> dict:
             etapas.append("mql")
         elif vidas == 1:
             etapas.append("uma_vida")
-        if (conversou and not cancelado) or cotou:
+        if cotou or (not sql_por_cotacao and conversou and not cancelado):
             etapas.append("sql")
         if cotou:
             etapas.append("cotacoes")
