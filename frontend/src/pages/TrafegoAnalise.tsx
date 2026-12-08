@@ -355,7 +355,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
 
 const CSS = `
 .ta{display:flex;flex-direction:column;gap:20px}
-.ta-filtro{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.ta-filtro{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px}
 .ta-filtro label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-muted);font-weight:500}
 .ta-filtro input{height:36px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:var(--tp-surface);color:var(--text-1);font:inherit;font-size:14px}
 .ta-filtro input[aria-invalid="true"]{border-color:var(--danger)}
@@ -364,7 +364,7 @@ const CSS = `
 .ta-dbtn .k{font-weight:600}
 .ta-dbtn .car{font-size:11px;color:var(--text-muted)}
 .ta-dbtn:hover,.ta-dbtn[aria-expanded="true"]{border-color:var(--accent)}
-.ta-dpop{position:absolute;z-index:30;top:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:10px;padding:14px;min-width:240px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.12)}
+.ta-dpop{position:absolute;z-index:30;top:calc(100% + 6px);right:0;display:flex;flex-direction:column;gap:10px;padding:14px;min-width:240px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.12)}
 .ta-dpop label{justify-content:space-between}
 .ta-erro{font-size:12px;color:var(--danger)}
 .ta-sec{padding:24px}
