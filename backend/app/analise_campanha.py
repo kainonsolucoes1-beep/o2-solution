@@ -142,7 +142,7 @@ STATUS_GRUPOS = ["Novo", "Em atendimento, sem cotação", "Proposta enviada", "R
 
 FUNIL_CAMPOS = [
     "leads", "mql", "uma_vida", "sql", "cotacoes", "andamento", "andamento_proposta", "andamento_retorno",
-    "vendas", "cancelados", "cancelados_antes", "cancelados_apos", "vendas_canceladas",
+    "negociacao", "vendas", "cancelados", "cancelados_antes", "cancelados_apos", "vendas_canceladas",
 ]
 
 
@@ -155,7 +155,7 @@ def _vazio(nome: str) -> dict:
 def agregar(leads: Iterable[dict], venda_statuses: set[str]) -> dict:
     """`leads`: dicts com campanha, status, vidas, valor, vendido (bool), estorno (bool),
     cotou (bool: passou por Proposta), notas (lista, mais recente primeiro),
-    motivo, dias_ate_cancelar; opcional `id` -- quem tem id volta em `marcas` (etapas do
+    motivo, dias_ate_cancelar, temperatura (perception); opcional `id` -- quem tem id volta em `marcas` (etapas do
     funil em que o lead conta + causa do cancelamento), para a tela listar os leads."""
     camps: dict[str, dict] = {}
     marcas: list[dict] = []
@@ -180,6 +180,9 @@ def agregar(leads: Iterable[dict], venda_statuses: set[str]) -> dict:
             etapas.append("cotacoes")
         if l["estorno"]:
             etapas.append("vendas_canceladas")
+        # em negociação = lead Quente ainda em aberto (nem cancelado nem vendido)
+        if not cancelado and not vendido and (l.get("temperatura") or "").strip().lower() == "quente":
+            etapas.append("negociacao")
         if cancelado:
             grupo = "Cancelado"
             etapas += ["cancelados", "cancelados_apos" if cotou else "cancelados_antes"]
