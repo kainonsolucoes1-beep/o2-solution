@@ -446,6 +446,7 @@ def trafego_analise(
             for r in rows
         ),
         {s.lower() for s in VENDA_STATUSES},
+        sql_por_cotacao=plataforma == "organico",
     )
     # lista para a janela de leads (clique numa etapa do funil ou numa causa)
     por_id = {r.id: r for r in rows}
