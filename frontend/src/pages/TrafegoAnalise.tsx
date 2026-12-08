@@ -67,11 +67,13 @@ const campVazia = (nome: string): Camp => ({
   nome, leads: 0, mql: 0, uma_vida: 0, sql: 0, cotacoes: 0, andamento: 0, andamento_proposta: 0, andamento_retorno: 0, negociacao: 0,
   valor_andamento: 0, vendas: 0, cancelados: 0, cancelados_antes: 0, cancelados_apos: 0, vendas_canceladas: 0, status: {},
 })
-// Reconta a análise só com os leads do recorte de vidas (as marcas de cada lead vêm do backend).
-// O esforço (tentativas/dias) depende das anotações e não é recontado aqui.
-function recortar(data: Analise, vidas: Vidas): Analise {
-  if (vidas === 'todas') return data
-  const leads = data.leads.filter(l => (vidas === '1' ? l.vidas === 1 : l.vidas != null && l.vidas >= 2))
+// Reconta a análise só com os leads do recorte (vidas e campanha); as marcas de cada lead vêm
+// do backend. O esforço (tentativas/dias) depende das anotações e não é recontado aqui.
+function recortar(data: Analise, vidas: Vidas, camp: string): Analise {
+  if (vidas === 'todas' && camp === 'Todas') return data
+  const leads = data.leads.filter(l =>
+    (vidas === 'todas' || (vidas === '1' ? l.vidas === 1 : l.vidas != null && l.vidas >= 2))
+    && (camp === 'Todas' || l.campanha === camp))
   const por = new Map(data.campanhas.map(c => [c.nome, campVazia(c.nome)]))
   const total = campVazia('Todas')
   const canc = new Map<string, Canc>()
@@ -131,17 +133,26 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   }
   useEffect(carregar, [plat, de, ate])
 
-  const view = useMemo(() => (data ? recortar(data, vidas) : null), [data, vidas])
-  const linha = useMemo(() => {
-    if (!view) return null
-    return camp === 'Todas' ? view.total : view.campanhas.find(c => c.nome === camp) ?? campVazia(camp)
-  }, [view, camp])
+  // campanha que sumiu do período (ou de outra plataforma) volta para Todas
+  useEffect(() => {
+    if (data && camp !== 'Todas' && !data.campanhas.some(c => c.nome === camp)) setCamp('Todas')
+  }, [data, camp])
+  const view = useMemo(() => (data ? recortar(data, vidas, camp) : null), [data, vidas, camp])
+  const linha = view?.total ?? null
+  const organico = plat === 'organico'
+  const todasTxt = organico ? 'todos os pontos' : 'todas as campanhas'
 
   const filtro = (
     <div className="ta-filtro" role="group" aria-label="Período">
       <label>De<input type="date" value={deTxt} max={ateTxt || undefined} onChange={e => setDeTxt(e.target.value)} aria-invalid={!rangeOk} /></label>
       <label>Até<input type="date" value={ateTxt} min={deTxt || undefined} max={hojeIso()} onChange={e => setAteTxt(e.target.value)} aria-invalid={!rangeOk} /></label>
       {!rangeOk && <span className="ta-erro">{deTxt > ateTxt ? 'Data final antes da inicial' : 'Período até 400 dias'}</span>}
+      <label className="ta-vidas">{organico ? 'Ponto de conversão' : 'Campanha'}
+        <select className="ta-select" value={camp} onChange={e => setCamp(e.target.value)}>
+          <option value="Todas">{organico ? 'Todos os pontos' : 'Todas as campanhas'}</option>
+          {(data?.campanhas ?? []).map(c => <option key={c.nome} value={c.nome}>{nomeCurto(c.nome)}</option>)}
+        </select>
+      </label>
       <span className="ta-vidas">Vidas
         <span className="tp-tabs" role="group" aria-label="Vidas">
           {VIDAS.map(v => <button key={v.id} aria-pressed={vidas === v.id} onClick={() => setVidas(v.id)}>{v.nome}</button>)}
@@ -154,11 +165,11 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   if (erro && !data) return <div className="ta">{filtro}<div className="tp-muted">Não foi possível carregar a análise. <button className="tp-link" onClick={carregar}>Tentar novamente</button></div></div>
   if (!data || !view || !linha) return null
   if (!data.total.leads) return <div className="ta">{filtro}<p className="tp-muted">Nenhum lead desta plataforma no período.</p></div>
-  if (!view.total.leads) return <div className="ta">{filtro}<p className="tp-muted">Nenhum lead com {VIDAS.find(v => v.id === vidas)?.sub} no período.</p></div>
+  if (!view.total.leads) return <div className="ta">{filtro}<p className="tp-muted">Nenhum lead nesse recorte no período.</p></div>
 
   const camps = view.campanhas.filter(c => c.leads > 0)
   const t = view.total
-  const recorte = vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`
+  const recorte = (camp === 'Todas' ? '' : ` · ${nomeCurto(camp)}`) + (vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`)
   const nCanc = (f: string) => view.cancelamentos.filter(c => c.fase === f).reduce((s, c) => s + c.total, 0)
   const maior = [...view.cancelamentos].sort((a, b) => b.total - a.total)[0]
   const maxCausa = Math.max(1, ...view.cancelamentos.map(c => c.total))
@@ -166,7 +177,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   // causas da fase, em ordem; acima de MAX_CAUSAS junta a cauda em "Outros"
   const causasDa = (f: string) => {
     const rows = view.cancelamentos.filter(c => c.fase === f).sort((a, b) => b.total - a.total)
-      .map(c => ({ nome: c.causa, n: c.total, det: detCamps(c.por_campanha), causas: [c.causa] }))
+      .map(c => ({ nome: c.causa, n: c.total, det: camp === 'Todas' ? detCamps(c.por_campanha) : '', causas: [c.causa] }))
     if (rows.length <= MAX_CAUSAS) return rows
     const resto = rows.slice(MAX_CAUSAS - 1)
     return [...rows.slice(0, MAX_CAUSAS - 1), { nome: 'Outros', n: resto.reduce((s, r) => s + r.n, 0), det: resto.map(r => `${r.nome} ${r.n}`).join(' · '), causas: resto.map(r => r.nome) }]
@@ -174,8 +185,8 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const dm = (d: string) => d.split('-').reverse().slice(0, 2).join('/')
   const periodo = `entrada de ${dm(data.de)} a ${dm(data.ate)}`
   const abrirEtapa = (k: string, nome: string) => setLista({
-    titulo: nome, subtitulo: `${camp === 'Todas' ? 'todas as campanhas' : nomeCurto(camp)}${recorte} · ${periodo}`,
-    leads: view.leads.filter(l => l.etapas.includes(k) && (camp === 'Todas' || l.campanha === camp)),
+    titulo: nome, subtitulo: `${camp === 'Todas' ? todasTxt : nomeCurto(camp)}${vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`} · ${periodo}`,
+    leads: view.leads.filter(l => l.etapas.includes(k)),
   })
   const abrirCausa = (fase: string, nome: string, causas: string[]) => setLista({
     titulo: nome, subtitulo: `cancelados ${fase.toLowerCase()}${recorte} · ${periodo}`,
@@ -188,7 +199,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   })
   const nunca = view.esforco['Nunca conseguimos falar']
   // Orgânico: sem MQL (os sites não trazem vidas) e SQL = recebeu cotação
-  const etapas = plat === 'organico'
+  const etapas = organico
     ? ETAPAS.filter(e => e.k !== 'mql').map(e => (e.k === 'sql' ? { ...e, dica: 'Recebeu cotação (passou por Proposta), mesmo que depois tenha voltado de status ou sido cancelado.' } : e))
     : ETAPAS
 
@@ -200,10 +211,6 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
       <section className="tp-panel ta-sec" aria-labelledby="ta-funil">
         <div className="ta-head">
           <h2 id="ta-funil">Funil de vendas</h2>
-          <select className="ta-select" value={camp} onChange={e => setCamp(e.target.value)} aria-label="Campanha">
-            <option value="Todas">Todas as campanhas</option>
-            {data.campanhas.map(c => <option key={c.nome} value={c.nome}>{nomeCurto(c.nome)}</option>)}
-          </select>
         </div>
         <div className="ta-fun" role="table" aria-label="Funil de vendas">
           <div className="ta-fr hd" role="row"><span role="columnheader">Etapa</span><span /><span className="c" role="columnheader">Qtd.</span><span className="c hs" role="columnheader">% dos leads</span><span className="c hs" role="columnheader">Da etapa anterior</span></div>
@@ -266,7 +273,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
                       <span className="cl">{c.nome}</span>
                       <span className="cv"><b>{nf(c.n)}</b> {pctDe(c.n, tot)}</span>
                       <span className="ct"><span className={`cb${i === 0 ? ' top' : ''}`} style={{ width: `${(c.n / maxCausa) * 100}%` }} /></span>
-                      <span className="cd">{c.det}</span>
+                      {c.det && <span className="cd">{c.det}</span>}
                     </div>
                   ))}
                   {f === FASES[0] && nunca && nunca.leads > 0 && <p className="ta-nota">Nunca conseguimos falar: média de {nf(nunca.media_tentativas, 1)} tentativas em {nf(nunca.media_dias, 1)} dias</p>}
@@ -284,7 +291,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
           <div className="ta-leg">{STATUS.map(s => <span key={s.k}><i style={{ background: s.cor }} />{s.k} <b>{nf(t.status[s.k] ?? 0)}</b></span>)}</div>
         </div>
         <div className="ta-st">
-          {[t, ...camps].map(c => (
+          {(camp === 'Todas' ? [t, ...camps] : camps).map(c => (
             <div className={`ta-sr${c === t ? ' tot' : ''}`} key={c.nome}>
               <span className="sl">{c === t ? 'Todas' : nomeCurto(c.nome)}</span>
               <span className="sb" role="img" aria-label={`${c === t ? 'Todas' : nomeCurto(c.nome)}: ${STATUS.map(s => `${s.k} ${c.status[s.k] ?? 0}`).join(', ')}`}>
