@@ -114,7 +114,17 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState(false)
   const [camp, setCamp] = useState('Todas')
-  const [vidas, setVidas] = useState<Vidas>('todas')
+  const vidas: Vidas = 'todas' // filtro de vidas retirado da tela; o recorte continua suportado
+  const [dataAberta, setDataAberta] = useState(false)
+  const dataRef = useRef<HTMLDivElement>(null)
+  // fecha o painel de data ao clicar fora ou com Esc
+  useEffect(() => {
+    if (!dataAberta) return
+    const fora = (e: MouseEvent) => { if (!dataRef.current?.contains(e.target as Node)) setDataAberta(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setDataAberta(false) }
+    document.addEventListener('mousedown', fora); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc) }
+  }, [dataAberta])
   const [lista, setLista] = useState<{ titulo: string; subtitulo: string; cor?: string; leads: ListaLead[] } | null>(null)
   const genRef = useRef(0)
 
@@ -144,22 +154,25 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const organico = plat === 'organico'
   const todasTxt = organico ? 'todos os pontos' : 'todas as campanhas'
 
+  const dmy = (s: string) => (dataValida(s) ? s.split('-').reverse().join('/') : '…')
   const filtro = (
-    <div className="ta-filtro" role="group" aria-label="Período">
-      <label>De<input type="date" value={deTxt} max={ateTxt || undefined} onChange={e => setDeTxt(e.target.value)} aria-invalid={!rangeOk} /></label>
-      <label>Até<input type="date" value={ateTxt} min={deTxt || undefined} max={hojeIso()} onChange={e => setAteTxt(e.target.value)} aria-invalid={!rangeOk} /></label>
-      {!rangeOk && <span className="ta-erro">{deTxt > ateTxt ? 'Data final antes da inicial' : 'Período até 400 dias'}</span>}
-      <label className="ta-vidas">{organico ? 'Ponto de conversão' : 'Campanha'}
-        <select className="ta-select" value={camp} onChange={e => setCamp(e.target.value)}>
-          <option value="Todas">{organico ? 'Todos os pontos' : 'Todas as campanhas'}</option>
-          {(data?.campanhas ?? []).map(c => <option key={c.nome} value={c.nome}>{nomeCurto(c.nome)}</option>)}
-        </select>
-      </label>
-      <span className="ta-vidas">Vidas
-        <span className="tp-tabs" role="group" aria-label="Vidas">
-          {VIDAS.map(v => <button key={v.id} aria-pressed={vidas === v.id} onClick={() => setVidas(v.id)}>{v.nome}</button>)}
-        </span>
-      </span>
+    <div className="ta-filtro" role="group" aria-label="Filtros">
+      <div className="ta-data" ref={dataRef}>
+        <button className="ta-dbtn" aria-expanded={dataAberta} aria-haspopup="dialog" onClick={() => setDataAberta(v => !v)}>
+          <span className="k">Data</span>{dmy(de)} a {dmy(ate)}<span className="car" aria-hidden>▾</span>
+        </button>
+        {dataAberta && (
+          <div className="ta-dpop" role="dialog" aria-label="Período">
+            <label>De<input type="date" value={deTxt} max={ateTxt || undefined} onChange={e => setDeTxt(e.target.value)} aria-invalid={!rangeOk} autoFocus /></label>
+            <label>Até<input type="date" value={ateTxt} min={deTxt || undefined} max={hojeIso()} onChange={e => setAteTxt(e.target.value)} aria-invalid={!rangeOk} /></label>
+            {!rangeOk && <span className="ta-erro">{deTxt > ateTxt ? 'Data final antes da inicial' : 'Período até 400 dias'}</span>}
+          </div>
+        )}
+      </div>
+      <select className="ta-select" value={camp} onChange={e => setCamp(e.target.value)} aria-label={organico ? 'Ponto de conversão' : 'Campanha'}>
+        <option value="Todas">{organico ? 'Todos os pontos de conversão' : 'Todas as campanhas'}</option>
+        {(data?.campanhas ?? []).map(c => <option key={c.nome} value={c.nome}>{nomeCurto(c.nome)}</option>)}
+      </select>
     </div>
   )
 
@@ -346,7 +359,13 @@ const CSS = `
 .ta-filtro label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-muted);font-weight:500}
 .ta-filtro input{height:36px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:var(--tp-surface);color:var(--text-1);font:inherit;font-size:14px}
 .ta-filtro input[aria-invalid="true"]{border-color:var(--danger)}
-.ta-vidas{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-muted);font-weight:500;margin-left:8px}
+.ta-data{position:relative}
+.ta-dbtn{height:36px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--tp-surface);color:var(--text-1);font:inherit;font-size:14px;cursor:pointer;font-variant-numeric:tabular-nums}
+.ta-dbtn .k{font-weight:600}
+.ta-dbtn .car{font-size:11px;color:var(--text-muted)}
+.ta-dbtn:hover,.ta-dbtn[aria-expanded="true"]{border-color:var(--accent)}
+.ta-dpop{position:absolute;z-index:30;top:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:10px;padding:14px;min-width:240px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.12)}
+.ta-dpop label{justify-content:space-between}
 .ta-erro{font-size:12px;color:var(--danger)}
 .ta-sec{padding:24px}
 .ta-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
