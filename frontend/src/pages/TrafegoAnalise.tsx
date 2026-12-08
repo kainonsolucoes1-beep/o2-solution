@@ -187,6 +187,10 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir() } },
   })
   const nunca = view.esforco['Nunca conseguimos falar']
+  // Orgânico: sem MQL (os sites não trazem vidas) e SQL = recebeu cotação
+  const etapas = plat === 'organico'
+    ? ETAPAS.filter(e => e.k !== 'mql').map(e => (e.k === 'sql' ? { ...e, dica: 'Recebeu cotação (passou por Proposta), mesmo que depois tenha voltado de status ou sido cancelado.' } : e))
+    : ETAPAS
 
   return (
     <div className="ta" style={{ opacity: loading ? 0.6 : 1 }}>
@@ -203,13 +207,13 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
         </div>
         <div className="ta-fun" role="table" aria-label="Funil de vendas">
           <div className="ta-fr hd" role="row"><span role="columnheader">Etapa</span><span /><span className="c" role="columnheader">Qtd.</span><span className="c hs" role="columnheader">% dos leads</span><span className="c hs" role="columnheader">Da etapa anterior</span></div>
-          {ETAPAS.map((e, i) => {
-            const v = linha[e.k] as number, prev = i ? linha[ETAPAS[i - 1].k] as number : 0
+          {etapas.map((e, i) => {
+            const v = linha[e.k] as number, prev = i ? linha[etapas[i - 1].k] as number : 0
             return (
               <Fragment key={e.k}>
                 <div className="ta-fr ta-click" role="row" {...clicavel(() => abrirEtapa(e.k, e.nome), `Ver leads: ${e.nome}`)}>
                   <span className="lab" role="rowheader">{e.nome}<Dica t={e.dica} /></span>
-                  <span className="trk"><span className={`bar s${i}`} style={{ width: `${linha.leads ? (v / linha.leads) * 100 : 0}%` }} /></span>
+                  <span className="trk"><span className={`bar s${ETAPAS.findIndex(x => x.k === e.k)}`} style={{ width: `${linha.leads ? (v / linha.leads) * 100 : 0}%` }} /></span>
                   <span className="c q">{nf(v)}</span>
                   <span className="c p hs">{i ? pctDe(v, linha.leads) : '100%'}</span>
                   <span className="c p hs">{i ? pctDe(v, prev) : ''}</span>
