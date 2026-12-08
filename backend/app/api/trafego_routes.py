@@ -7,7 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, not_, or_
 from sqlalchemy.orm import Session
 
 from app.analise_campanha import CANCELADO, NOTA_SISTEMA, agregar
@@ -34,12 +34,33 @@ MESES_ABREV = ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set"
 _META_ORIGENS = ("meta ads", "meta", "facebook", "facebook ads", "instagram", "instagram ads")
 
 
+# Orgânico (só na Análise da campanha): sites, ChatGPT e WhatsApp direto -- a mesma regra
+# de is_organico (lead_utils), tirando o que é de Meta ou Google.
+PLATAFORMAS_ANALISE = PLATAFORMAS + ("organico",)
+_ORGANICO_ORIGENS = ("site", "chatgpt.com", "chatgpt", "whatsapp")
+
+
+def _ponto_organico(raw) -> str:
+    """Site do lead orgânico, sem o sufixo do formulário ("site.com.br | Cotação"),
+    sem "www." e em minúsculas -- senão o mesmo site aparece em várias linhas."""
+    nome = normalize_conversion_point(raw).split("|")[0].strip()
+    if "." in nome:
+        nome = nome.lower().removeprefix("www.")
+    return nome or "Não informado"
+
+
 def _plataforma_filter(plataforma: str):
     campanha = func.lower(func.trim(func.coalesce(Lead.campanha_midia, "")))
     origem = func.lower(func.trim(func.coalesce(Lead.origin, "")))
+    google = or_(campanha == "google", origem == "google")
+    meta = or_(campanha == "meta", origem.in_(_META_ORIGENS))
     if plataforma == "google":
-        return or_(campanha == "google", origem == "google")
-    return or_(campanha == "meta", origem.in_(_META_ORIGENS))
+        return google
+    if plataforma == "organico":
+        ponto = func.lower(func.trim(func.coalesce(Lead.conversion_point, "")))
+        organico = or_(origem.like("%org%"), origem.in_(_ORGANICO_ORIGENS), origem.like("site%"), ponto == "chatgpt.com")
+        return and_(organico, not_(google), not_(meta))
+    return meta
 
 
 def _parse_mes(mes: Optional[str]) -> tuple[int, int]:
@@ -368,7 +389,7 @@ def trafego_analise(
     ENTRARAM no período e mostra a situação deles hoje."""
     if not can_see_financials(current_user):
         raise HTTPException(status_code=403, detail="Sem permissão.")
-    if plataforma not in PLATAFORMAS:
+    if plataforma not in PLATAFORMAS_ANALISE:
         raise HTTPException(status_code=422, detail="Plataforma inválida.")
     hoje = now_br().date()
     inicio = _parse_dia(de, hoje.replace(day=1))
@@ -415,7 +436,7 @@ def trafego_analise(
         (
             {
                 "id": r.id,
-                "campanha": normalize_conversion_point(r.conversion_point),
+                "campanha": _ponto_organico(r.conversion_point) if plataforma == "organico" else normalize_conversion_point(r.conversion_point),
                 "status": r.status, "vidas": r.vidas, "valor": r.value_potential,
                 "vendido": r.receita_data_venda is not None, "estorno": r.id in estornos,
                 "cotou": r.id in cotou, "notas": notas.get(r.id, []), "motivo": r.lost_reason,
