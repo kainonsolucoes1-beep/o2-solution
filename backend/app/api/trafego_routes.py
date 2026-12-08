@@ -419,6 +419,7 @@ def trafego_analise(
                 "status": r.status, "vidas": r.vidas, "valor": r.value_potential,
                 "vendido": r.receita_data_venda is not None, "estorno": r.id in estornos,
                 "cotou": r.id in cotou, "notas": notas.get(r.id, []), "motivo": r.lost_reason,
+                "temperatura": r.perception,
                 "dias_ate_cancelar": dias_ate_cancelar(r),
             }
             for r in rows
