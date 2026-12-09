@@ -126,6 +126,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const [erro, setErro] = useState(false)
   const [camp, setCamp] = useState('Todas')
   const [temp, setTemp] = useState('Todas')
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const vidas: Vidas = 'todas' // filtro de vidas retirado da tela; o recorte continua suportado
   const [dataAberta, setDataAberta] = useState(false)
   const dataRef = useRef<HTMLDivElement>(null)
@@ -174,8 +175,13 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const todasTxt = organico ? 'todos os pontos' : 'todas as campanhas'
 
   const dmy = (s: string) => (dataValida(s) ? s.split('-').reverse().join('/') : '…')
+  // celular: os 3 filtros ficam atrás de um botão "Filtros (n)", n = quantos saíram do padrão
+  const nFiltros = (de !== inicioMesIso() || ate !== hojeIso() ? 1 : 0) + (camp !== 'Todas' ? 1 : 0) + (temp !== 'Todas' ? 1 : 0)
   const filtro = (
-    <div className="ta-filtro" role="group" aria-label="Filtros">
+    <div className={`ta-filtro${filtrosAbertos ? ' aberto' : ''}`} role="group" aria-label="Filtros">
+      <button className="ta-fbtn" aria-expanded={filtrosAbertos} onClick={() => setFiltrosAbertos(v => !v)}>
+        Filtros{nFiltros > 0 && <span className="n">{nFiltros}</span>}<span className="car" aria-hidden>▾</span>
+      </button>
       <div className="ta-data" ref={dataRef}>
         <button className="ta-dbtn" aria-expanded={dataAberta} aria-haspopup="dialog" onClick={() => setDataAberta(v => !v)}>
           <span className="k">Data</span>{dmy(de)} a {dmy(ate)}<span className="car" aria-hidden>▾</span>
@@ -410,6 +416,9 @@ const CSS = `
 .ta-dbtn:hover,.ta-dbtn[aria-expanded="true"]{border-color:var(--accent)}
 .ta-dpop{position:absolute;z-index:30;top:calc(100% + 6px);right:0;display:flex;flex-direction:column;gap:10px;padding:14px;min-width:240px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.12)}
 .ta-dpop label{justify-content:space-between}
+.ta-fbtn{display:none;height:36px;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--tp-surface);color:var(--text-1);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.ta-fbtn .n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;display:inline-grid;place-items:center}
+.ta-fbtn .car{font-size:11px;color:var(--text-muted);font-weight:400}
 .ta-erro{font-size:12px;color:var(--danger)}
 .ta-sec{padding:24px}
 .ta-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
@@ -480,6 +489,12 @@ html.dark .ta-fx .s{color:color-mix(in srgb,var(--c) 45%,#fff)}
 @media (max-width:720px){
   .ta-sec{padding:16px}
   .ta-fx,.ta-fx-1v{grid-template-columns:1fr;gap:6px}
+  .ta-filtro{flex-direction:column;align-items:stretch}
+  .ta-fbtn{display:inline-flex;align-self:flex-end}
+  .ta-filtro>:not(.ta-fbtn){display:none}
+  .ta-filtro.aberto>:not(.ta-fbtn){display:flex}
+  .ta-filtro .ta-dbtn,.ta-filtro .ta-select{width:100%}
+  .ta-dpop{left:0;right:0}
   .ta-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ta-kpis .k{border-left:0;border-top:1px solid var(--border);padding:14px 16px}
   .ta-kpis .v{font-size:20px}
