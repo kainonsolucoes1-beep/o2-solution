@@ -1365,6 +1365,8 @@ def _fluxo_resumo(rows) -> dict:
 def fluxo_vendas(
     origens: str = Query(...),
     month: str = Query(None),
+    canal: str = Query(None),     # meta | google | organico (mesma regra de Canais de aquisição)
+    campanha: str = Query(None),  # campanha (Meta/Google) ou ponto de conversão (Orgânico) do canal
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1395,6 +1397,14 @@ def fluxo_vendas(
 
     matched_users = db.query(User).filter(or_(User.first_name.in_(parts), User.username.in_(parts))).all()
     clause = agent_leads_clause(db, parts, [u.id for u in matched_users])
+    # recorte por canal/campanha: a tela inteira (fluxo, funil, conversão, lista) acompanha
+    nome_campanha = None
+    if canal:
+        from app.api.trafego_routes import PLATAFORMAS_ANALISE, _plataforma_filter, _ponto_organico
+        if canal not in PLATAFORMAS_ANALISE:
+            raise HTTPException(status_code=422, detail="Canal inválido.")
+        clause = and_(clause, _plataforma_filter(canal))
+        nome_campanha = _ponto_organico if canal == "organico" else normalize_conversion_point
 
     def _do_mes(y: int, m: int, cols):
         if todo:
@@ -1406,14 +1416,19 @@ def fluxo_vendas(
         return db.query(*cols, captado.label("captado"), vendido.label("vendido_mes")) \
             .filter(clause, or_(captado, vendido)).all()
 
-    resumo_cols = (Lead.status, Lead.perception, Lead.value_potential, Lead.receita_data_venda, Lead.lost_reason)
-    anterior = _fluxo_resumo([] if todo else _do_mes(prev_year, prev_mon, resumo_cols))
+    def _da_campanha(rs):
+        return [r for r in rs if nome_campanha(r.conversion_point) == campanha] if nome_campanha and campanha else rs
+
+    resumo_cols = (Lead.status, Lead.perception, Lead.value_potential, Lead.receita_data_venda, Lead.lost_reason, Lead.conversion_point)
+    anterior = _fluxo_resumo([] if todo else _da_campanha(_do_mes(prev_year, prev_mon, resumo_cols)))
     rows = _do_mes(year, mon, (
         Lead.id, Lead.name, Lead.email, Lead.phone, Lead.attendant, Lead.origin, Lead.conversion_point,
         Lead.status, Lead.perception, Lead.value_potential, Lead.operadoras_enviadas, Lead.modalidade,
         Lead.created_at, Lead.updated_at, Lead.retrabalhado_em, Lead.is_renutrucao, Lead.receita_data_venda,
         Lead.duplicado_de_id, Lead.campanha_canal, Lead.vidas, Lead.lost_reason, Lead.last_interaction_at,
     ))
+    campanhas = sorted({nome_campanha(r.conversion_point) for r in rows} - {None, ""}) if nome_campanha else []
+    rows = _da_campanha(rows)
     atual = _fluxo_resumo(rows)
 
     # "Pauta da reunião": mesmas regras do painel do lead (LeadPeekDrawer / GET /leads/{id}/peek)
@@ -1439,7 +1454,7 @@ def fluxo_vendas(
         meta_row = db.query(SdrMeta).filter(func.lower(SdrMeta.nome) == p.lower()).first()
         if meta_row:
             break
-    if meta_row and not todo:
+    if meta_row and not todo and not canal:  # a meta é do operador inteiro, não de um canal
         tipo, meta_valor = meta_do_mes(db, meta_row, year, mon)
         def _prog(res):
             return res["fluxo"]["pago"]["valor"] if tipo == "clt" else float(res["captacoes"])
@@ -1496,6 +1511,7 @@ def fluxo_vendas(
         "anterior": anterior,
         "meta": meta,
         "leads": leads,
+        "campanhas": campanhas,
     }
 
 
