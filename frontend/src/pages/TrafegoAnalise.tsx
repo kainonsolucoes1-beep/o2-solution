@@ -170,6 +170,10 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
     for (const l of base?.leads ?? []) n[tempDe(l)] = (n[tempDe(l)] ?? 0) + 1
     return n
   }, [base])
+  // temperatura sem nenhum lead na campanha escolhida volta para Todas (senão a tela fica vazia)
+  useEffect(() => {
+    if (base && temp !== 'Todas' && !nTemp[temp]) setTemp('Todas')
+  }, [base, temp, nTemp])
   const linha = view?.total ?? null
   const organico = plat === 'organico'
   const todasTxt = organico ? 'todos os pontos' : 'todas as campanhas'
