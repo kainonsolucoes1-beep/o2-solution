@@ -33,6 +33,8 @@ const nf = (v: number, d = 0) => v.toLocaleString('pt-BR', { minimumFractionDigi
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pctDe = (v: number, base: number) => (base ? `${nf((v / base) * 100)}%` : '—')
 // "Meta SulAmerica - BH" → "SulAmerica BH"
+// "[LAKS] - [CADASTROS | NATIVO] [SP ALICE | 04/11/26]" → "[SP ALICE]"
+const nomeMetaCurto = (n: string) => { const g = n.match(/\[[^\]]*\]/g); return g ? `[${g[g.length - 1].slice(1, -1).split('|')[0].trim()}]` : n }
 const nomeCurto = (n: string) => n.replace(/^(meta|google)\s+/i, '').replace(/\s+-\s+/g, ' ')
 
 const ETAPAS: { k: keyof Camp; nome: string; dica: string }[] = [
@@ -264,7 +266,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const vendido = (base?.leads ?? []).filter(l => l.etapas.includes('vendas')).reduce((s, l) => s + (l.value_potential || 0), 0)
   const por = (n: number) => (n && investido ? brl(investido / n) : '—')
   const kpis = inv ? [
-    { t: 'Investido', v: brl(investido), s: camp === 'Todas' ? `${Object.keys(inv.por_campanha).length + inv.sem_par.length} campanhas · fonte Meta` : (inv.nome_meta[camp]?.length ? `na Meta: ${inv.nome_meta[camp].join(', ')}` : 'sem gasto na Meta no período') },
+    { t: 'Investido', v: brl(investido), s: camp === 'Todas' ? `${Object.keys(inv.por_campanha).length + inv.sem_par.length} campanhas · fonte Meta` : (inv.nome_meta[camp]?.length ? `na Meta: ${inv.nome_meta[camp].map(nomeMetaCurto).join(', ')}` : 'sem gasto na Meta no período') },
     { t: 'Custo por lead', v: por(bt.leads), s: `${nf(bt.leads)} ${bt.leads === 1 ? 'lead' : 'leads'}` },
     { t: 'Custo por SQL', v: por(bt.sql), s: `${nf(bt.sql)} SQL` },
     { t: 'Custo por cotação', v: por(bt.cotacoes), s: `${nf(bt.cotacoes)} ${bt.cotacoes === 1 ? 'cotação' : 'cotações'}` },
