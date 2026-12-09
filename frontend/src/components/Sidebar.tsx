@@ -408,7 +408,7 @@ export default function Sidebar() {
     ...(showFluxoVendas ? [{ to: '/atualizacao-leads', label: 'Atualização dos leads', Icon: Clock }] : []),
     // mesmos papéis de can_see_financials (backend/app/security.py)
     ...(isAdmin || ['diretor', 'financeiro', 'coordenador'].includes(user?.role ?? '')
-      ? [{ to: '/trafego-pago', label: 'Tráfego pago', Icon: Target }] : []),
+      ? [{ to: '/trafego-pago', label: 'Canais de aquisição', Icon: Target }] : []),
   ]
 
   const linkEl = (to: string) => {

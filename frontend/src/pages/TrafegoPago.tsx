@@ -197,8 +197,8 @@ export default function TrafegoPago() {
       <style>{CSS}</style>
       <header className="tp-head">
         <div>
-          <div className="tp-crumb">Equipe › Tráfego pago</div>
-          <h1>Tráfego pago</h1>
+          <div className="tp-crumb">Equipe › Canais de aquisição</div>
+          <h1>Canais de aquisição</h1>
         </div>
         <div className="tp-hright">
           <VerComoSlot />
