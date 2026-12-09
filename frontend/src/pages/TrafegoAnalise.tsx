@@ -179,6 +179,8 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const nFiltros = (de !== inicioMesIso() || ate !== hojeIso() ? 1 : 0) + (camp !== 'Todas' ? 1 : 0) + (temp !== 'Todas' ? 1 : 0)
   const filtro = (
     <div className={`ta-filtro${filtrosAbertos ? ' aberto' : ''}`} role="group" aria-label="Filtros">
+      {/* o CSS vai junto dos filtros: eles aparecem em todos os estados da tela (carregando, vazio, erro) */}
+      <style>{CSS}</style>
       <button className="ta-fbtn" aria-expanded={filtrosAbertos} onClick={() => setFiltrosAbertos(v => !v)}>
         Filtros{nFiltros > 0 && <span className="n">{nFiltros}</span>}<span className="car" aria-hidden>▾</span>
       </button>
@@ -398,7 +400,6 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
         </div>
       </section>
       {lista && <LeadsListaModal {...lista} onClose={() => setLista(null)} />}
-      <style>{CSS}</style>
     </div>
   )
 }
@@ -491,8 +492,8 @@ html.dark .ta-fx .s{color:color-mix(in srgb,var(--c) 45%,#fff)}
   .ta-fx,.ta-fx-1v{grid-template-columns:1fr;gap:6px}
   .ta-filtro{flex-direction:column;align-items:stretch}
   .ta-fbtn{display:inline-flex;align-self:flex-end}
-  .ta-filtro>:not(.ta-fbtn){display:none}
-  .ta-filtro.aberto>:not(.ta-fbtn){display:flex}
+  .ta-filtro>:not(.ta-fbtn):not(style){display:none}
+  .ta-filtro.aberto>:not(.ta-fbtn):not(style){display:flex}
   .ta-filtro .ta-dbtn,.ta-filtro .ta-select{width:100%}
   .ta-dpop{left:0;right:0}
   .ta-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
