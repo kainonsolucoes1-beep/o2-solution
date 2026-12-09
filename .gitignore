@@ -2,6 +2,8 @@
 .env
 .env.production
 .env.staging
+# qualquer .env e suas cópias de backup (.env.production.bak etc.)
+.env*
 Google Tec.txt
 logo o2.png
 backend/google_service_account.json
