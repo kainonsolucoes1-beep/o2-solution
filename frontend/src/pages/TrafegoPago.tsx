@@ -219,7 +219,7 @@ export default function TrafegoPago() {
       </header>
 
       <div className="tp-sub" role="tablist" aria-label="Visão">
-        <button role="tab" aria-selected={vista === 'geral'} onClick={() => trocaVista('geral')}>Visão geral</button>
+        <button role="tab" aria-selected={vista === 'geral'} onClick={() => trocaVista('geral')}>Tráfego pago</button>
         <button role="tab" aria-selected={vista === 'analise'} onClick={() => trocaVista('analise')}>Análise da campanha</button>
       </div>
 
