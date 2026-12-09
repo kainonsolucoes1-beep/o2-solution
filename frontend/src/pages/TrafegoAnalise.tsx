@@ -261,12 +261,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
                   <span className="info">
                     <span className="tx">
                       <span className="s">{i ? `${pctDe(v, linha.leads)} dos leads` : 'entraram no período'}<Dica t={e.dica} /></span>
-                      {(passTxt || e.k === 'andamento') && (
-                        <span className="d">
-                          {passTxt && <>↓ {passTxt}</>}
-                          {e.k === 'andamento' && <> · {nf(linha.andamento_proposta)} em Proposta · {nf(linha.andamento_retorno)} com retorno</>}
-                        </span>
-                      )}
+                      {passTxt && <span className="d">↓ {passTxt}</span>}
                     </span>
                     <span className="v">{brl(valorDe(e.k))}</span>
                   </span>
