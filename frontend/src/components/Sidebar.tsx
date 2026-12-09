@@ -405,7 +405,7 @@ export default function Sidebar() {
       : []),
     // tela de reunião: operador vê o próprio; admin/diretor/supervisor escolhem no seletor
     ...(showFluxoVendas ? [{ to: '/fluxo-vendas', label: 'Fluxo de vendas', Icon: Presentation }] : []),
-    ...(showFluxoVendas ? [{ to: '/atualizacao-leads', label: 'Atualização dos leads', Icon: Clock }] : []),
+    // Atualização dos leads oculta do menu (2026-12-09); rota /atualizacao-leads continua existindo
     // mesmos papéis de can_see_financials (backend/app/security.py)
     ...(isAdmin || ['diretor', 'financeiro', 'coordenador'].includes(user?.role ?? '')
       ? [{ to: '/trafego-pago', label: 'Canais de aquisição', Icon: Target }] : []),
