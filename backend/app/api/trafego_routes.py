@@ -11,6 +11,7 @@ from sqlalchemy import and_, func, not_, or_
 from sqlalchemy.orm import Session
 
 from app.analise_campanha import CANCELADO, NOTA_SISTEMA, agregar
+from app.meta_ads import casar, gasto_por_campanha
 from app.api.auth_routes import get_current_user
 from app.api.gestao_comercial_routes import PROPOSTA_STATUSES, VENDA_STATUSES
 from app.database import get_db
@@ -464,7 +465,28 @@ def trafego_analise(
             "is_renutrucao": bool(r.is_renutrucao), "lost_reason": r.lost_reason,
             "campanha": m["campanha"], "etapas": m["etapas"], "situacao": m["situacao"], "fase": m["fase"], "causa": m["causa"],
         })
-    return {"plataforma": plataforma, "de": inicio.isoformat(), "ate": fim.isoformat(), **resultado, "leads": leads}
+    # investimento (só Meta, pela Marketing API): gasto de cada campanha da Meta casado com o ponto
+    investimento = None
+    if plataforma == "meta":
+        gastos = gasto_por_campanha(inicio, fim)
+        if gastos is not None:
+            nomes = [c["nome"] for c in resultado["campanhas"]]
+            por_campanha, nome_meta, sem_par = defaultdict(float), defaultdict(list), []
+            for g in gastos:
+                alvo = casar(g["nome"], nomes)
+                if alvo:
+                    por_campanha[alvo] += g["valor"]
+                    nome_meta[alvo].append(g["nome"])
+                elif g["valor"] > 0:
+                    sem_par.append({"nome": g["nome"], "valor": round(g["valor"], 2)})
+            investimento = {
+                "total": round(sum(g["valor"] for g in gastos), 2),
+                "por_campanha": {k: round(v, 2) for k, v in por_campanha.items()},
+                "nome_meta": dict(nome_meta),
+                "sem_par": sem_par,
+            }
+    return {"plataforma": plataforma, "de": inicio.isoformat(), "ate": fim.isoformat(), **resultado, "leads": leads,
+            "investimento": investimento}
 
 
 class VerbaIn(BaseModel):
