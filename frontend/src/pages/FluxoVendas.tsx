@@ -42,7 +42,10 @@ interface Meta {
 interface FluxoData {
   operador: string; mes: string; mes_anterior: string; encerrado: boolean; dia: number; dias_mes: number
   atual: Resumo; anterior: Resumo; meta: Meta | null; leads: FluxoLead[]
+  campanhas?: string[]
 }
+// recorte por canal (mesma regra de Canais de aquisição) e campanha/ponto de conversão
+const CANAIS = [{ id: 'meta', nome: 'Meta Ads' }, { id: 'google', nome: 'Google Ads' }, { id: 'organico', nome: 'Orgânico' }]
 
 type CardId = 'esteira' | 'pago' | 'cancelado' | 'Quente' | 'Morno' | 'Frio plus' | 'Frio'
 interface CardDef { id: CardId; label: string; pill: string; color: string; bom: 'up' | 'down' | null }
@@ -138,6 +141,8 @@ export default function FluxoVendas() {
   const op = !ana && opUrl === '*' ? me : opUrl
   const mesUrl = sp.get('mes') || ''
   const mes = mesUrl === 'todos' || meses.includes(mesUrl) ? mesUrl : meses[0]
+  const canal = CANAIS.some(c => c.id === sp.get('canal')) ? sp.get('canal')! : ''
+  const camp = canal ? sp.get('camp') || '' : ''
 
   useEffect(() => {
     api.get<{ first_name: string | null; username: string; role: string }>('/api/v1/auth/me')
@@ -151,11 +156,11 @@ export default function FluxoVendas() {
     if (!op || ana) return
     if (!silencioso) setLoading(true)
     setErro('')
-    api.get<FluxoData>('/api/v1/gestao-comercial/fluxo-vendas', { params: { origens: op, month: mes } })
+    api.get<FluxoData>('/api/v1/gestao-comercial/fluxo-vendas', { params: { origens: op, month: mes, canal: canal || undefined, campanha: camp || undefined } })
       .then(r => setData(r.data))
       .catch(() => setErro('Não foi possível carregar o fluxo de vendas. Tente de novo em instantes.'))
       .finally(() => setLoading(false))
-  }, [op, mes, ana])
+  }, [op, mes, ana, canal, camp])
   useEffect(() => { carregar() }, [carregar])
 
   // "Indicadores extras" do Fluxo (leads + vs mês anterior); preferência de cada navegador
@@ -164,9 +169,10 @@ export default function FluxoVendas() {
     setExtras(v => { try { localStorage.setItem('fv_extras', v ? '0' : '1') } catch { /* sem storage */ } return !v })
   }
 
-  function trocar(campo: 'op' | 'mes' | 'vista', valor: string) {
+  function trocar(campo: 'op' | 'mes' | 'vista' | 'canal' | 'camp', valor: string) {
     const p = new URLSearchParams(sp)
-    p.set(campo, valor)
+    if (valor) p.set(campo, valor); else p.delete(campo)
+    if (campo === 'canal') p.delete('camp')
     if (campo === 'op') p.set('mes', mes)
     if (campo === 'vista' && valor !== 'analitico') {
       // fora do Analítico, "Toda a equipe" volta pro padrão
@@ -204,6 +210,25 @@ export default function FluxoVendas() {
                 {meses.map(m => <option key={m} value={m}>{mesNome(m)}</option>)}
               </select>
             </div>
+            {!ana && (
+              <div className="fv-pick">
+                <label htmlFor="fv-canal">Canal</label>
+                <select id="fv-canal" value={canal} onChange={e => trocar('canal', e.target.value)}>
+                  <option value="">Todos os canais</option>
+                  {CANAIS.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                </select>
+              </div>
+            )}
+            {!ana && canal && (
+              <div className="fv-pick">
+                <label htmlFor="fv-camp">{canal === 'organico' ? 'Ponto de conversão' : 'Campanha'}</label>
+                <select id="fv-camp" value={camp} onChange={e => trocar('camp', e.target.value)}>
+                  <option value="">{canal === 'organico' ? 'Todos os pontos' : 'Todas as campanhas'}</option>
+                  {camp && !(data?.campanhas ?? []).includes(camp) && <option value={camp}>{camp}</option>}
+                  {(data?.campanhas ?? []).map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+            )}
           </div>
         </header>
 
