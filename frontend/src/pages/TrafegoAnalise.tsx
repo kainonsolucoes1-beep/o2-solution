@@ -15,9 +15,11 @@ interface Camp {
 }
 interface Canc { fase: string; causa: string; grupo: string; por_campanha: Record<string, number>; total: number }
 interface LeadAnalise extends ListaLead { campanha: string; etapas: string[]; situacao: string; fase: string | null; causa: string | null }
+interface Investimento { total: number; por_campanha: Record<string, number>; nome_meta: Record<string, string[]>; sem_par: { nome: string; valor: number }[] }
 interface Analise {
   de: string; ate: string; campanhas: Camp[]; total: Camp; cancelamentos: Canc[]; leads: LeadAnalise[]
   esforco: Record<string, { leads: number; media_tentativas: number; media_dias: number }>
+  investimento?: Investimento | null
 }
 
 const MAX_DIAS = 400
@@ -71,11 +73,18 @@ const campVazia = (nome: string): Camp => ({
 })
 // Reconta a análise só com os leads do recorte (vidas e campanha); as marcas de cada lead vêm
 // do backend. O esforço (tentativas/dias) depende das anotações e não é recontado aqui.
-function recortar(data: Analise, vidas: Vidas, camp: string): Analise {
-  if (vidas === 'todas' && camp === 'Todas') return data
+// temperatura do lead (perception), com "Sem classificação" para vazio
+const TEMPERATURAS = ['Quente', 'Morno', 'Frio plus', 'Frio', 'Sem classificação']
+const tempDe = (l: ListaLead) => {
+  const p = (l.perception ?? '').trim().toLowerCase()
+  return TEMPERATURAS.find(t => t.toLowerCase() === p) ?? 'Sem classificação'
+}
+function recortar(data: Analise, vidas: Vidas, camp: string, temp = 'Todas'): Analise {
+  if (vidas === 'todas' && camp === 'Todas' && temp === 'Todas') return data
   const leads = data.leads.filter(l =>
     (vidas === 'todas' || (vidas === '1' ? l.vidas === 1 : l.vidas != null && l.vidas >= 2))
-    && (camp === 'Todas' || l.campanha === camp))
+    && (camp === 'Todas' || l.campanha === camp)
+    && (temp === 'Todas' || tempDe(l) === temp))
   const por = new Map(data.campanhas.map(c => [c.nome, campVazia(c.nome)]))
   const total = campVazia('Todas')
   const canc = new Map<string, Canc>()
@@ -114,6 +123,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState(false)
   const [camp, setCamp] = useState('Todas')
+  const [temp, setTemp] = useState('Todas')
   const vidas: Vidas = 'todas' // filtro de vidas retirado da tela; o recorte continua suportado
   const [dataAberta, setDataAberta] = useState(false)
   const dataRef = useRef<HTMLDivElement>(null)
@@ -149,7 +159,14 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   useEffect(() => {
     if (data && camp !== 'Todas' && !data.campanhas.some(c => c.nome === camp)) setCamp('Todas')
   }, [data, camp])
-  const view = useMemo(() => (data ? recortar(data, vidas, camp) : null), [data, vidas, camp])
+  // base = só campanha (custos e contagem de temperatura); view = campanha + temperatura (o resto da tela)
+  const base = useMemo(() => (data ? recortar(data, vidas, camp) : null), [data, vidas, camp])
+  const view = useMemo(() => (base ? recortar(base, vidas, 'Todas', temp) : null), [base, vidas, temp])
+  const nTemp = useMemo(() => {
+    const n: Record<string, number> = {}
+    for (const l of base?.leads ?? []) n[tempDe(l)] = (n[tempDe(l)] ?? 0) + 1
+    return n
+  }, [base])
   const linha = view?.total ?? null
   const organico = plat === 'organico'
   const todasTxt = organico ? 'todos os pontos' : 'todas as campanhas'
@@ -173,6 +190,10 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
         <option value="Todas">{organico ? 'Todos os pontos de conversão' : 'Todas as campanhas'}</option>
         {(data?.campanhas ?? []).map(c => <option key={c.nome} value={c.nome}>{nomeCurto(c.nome)}</option>)}
       </select>
+      <select className="ta-select" value={temp} onChange={e => setTemp(e.target.value)} aria-label="Temperatura">
+        <option value="Todas">Todas as temperaturas</option>
+        {TEMPERATURAS.map(x => <option key={x} value={x} disabled={!nTemp[x] && temp !== x}>{x} ({nTemp[x] ?? 0})</option>)}
+      </select>
     </div>
   )
 
@@ -184,7 +205,8 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
 
   const camps = view.campanhas.filter(c => c.leads > 0)
   const t = view.total
-  const recorte = (camp === 'Todas' ? '' : ` · ${nomeCurto(camp)}`) + (vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`)
+  const sufTemp = temp === 'Todas' ? '' : ` · ${temp}`
+  const recorte = (camp === 'Todas' ? '' : ` · ${nomeCurto(camp)}`) + (vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`) + sufTemp
   const nCanc = (f: string) => view.cancelamentos.filter(c => c.fase === f).reduce((s, c) => s + c.total, 0)
   const maxCausa = Math.max(1, ...view.cancelamentos.map(c => c.total))
   const detCamps = (pc: Record<string, number>) => camps.filter(x => pc[x.nome]).sort((a, b) => pc[b.nome] - pc[a.nome]).map(x => `${nomeCurto(x.nome)} ${pc[x.nome]}`).join(' · ')
@@ -199,7 +221,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   const dm = (d: string) => d.split('-').reverse().slice(0, 2).join('/')
   const periodo = `entrada de ${dm(data.de)} a ${dm(data.ate)}`
   const abrirEtapa = (k: string, nome: string) => setLista({
-    titulo: nome, subtitulo: `${camp === 'Todas' ? todasTxt : nomeCurto(camp)}${vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`} · ${periodo}`,
+    titulo: nome, subtitulo: `${camp === 'Todas' ? todasTxt : nomeCurto(camp)}${vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`}${sufTemp} · ${periodo}`,
     leads: view.leads.filter(l => l.etapas.includes(k)),
   })
   const abrirCausa = (fase: string, nome: string, causas: string[]) => setLista({
@@ -222,7 +244,7 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
       : ordenadas.map(c => linhaSt(nomeCurto(c.nome), [c]))),
   ]
   const abrirSituacao = (g: typeof SITUACOES[number], r: { nome: string; membros: string[]; tot: boolean }) => setLista({
-    titulo: g.nome, subtitulo: `${r.tot ? (camp === 'Todas' ? todasTxt : nomeCurto(camp)) : r.nome}${vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`} · ${periodo}`,
+    titulo: g.nome, subtitulo: `${r.tot ? (camp === 'Todas' ? todasTxt : nomeCurto(camp)) : r.nome}${vidas === 'todas' ? '' : ` · ${VIDAS.find(v => v.id === vidas)?.sub}`}${sufTemp} · ${periodo}`,
     leads: view.leads.filter(l => g.status.includes(l.situacao) && r.membros.includes(l.campanha)),
   })
   const nunca = view.esforco['Nunca conseguimos falar']
@@ -235,10 +257,35 @@ export default function TrafegoAnalise({ plat }: { plat: Plataforma }) {
   for (const l of view.leads) for (const k of l.etapas) valores[k] = (valores[k] ?? 0) + (l.value_potential || 0)
   const valorDe = (k: string) => valores[k] ?? 0
   const passo = 30 / etapas.length // a última faixa fecha em 40% da largura
+  // faixa de investimento (Meta): custos pela campanha inteira -- a temperatura não muda o custo
+  const inv = data.investimento
+  const bt = base?.total ?? t
+  const investido = inv ? (camp === 'Todas' ? inv.total : inv.por_campanha[camp] ?? 0) : 0
+  const vendido = (base?.leads ?? []).filter(l => l.etapas.includes('vendas')).reduce((s, l) => s + (l.value_potential || 0), 0)
+  const por = (n: number) => (n && investido ? brl(investido / n) : '—')
+  const kpis = inv ? [
+    { t: 'Investido', v: brl(investido), s: camp === 'Todas' ? `${Object.keys(inv.por_campanha).length + inv.sem_par.length} campanhas · fonte Meta` : (inv.nome_meta[camp]?.length ? `na Meta: ${inv.nome_meta[camp].join(', ')}` : 'sem gasto na Meta no período') },
+    { t: 'Custo por lead', v: por(bt.leads), s: `${nf(bt.leads)} ${bt.leads === 1 ? 'lead' : 'leads'}` },
+    { t: 'Custo por SQL', v: por(bt.sql), s: `${nf(bt.sql)} SQL` },
+    { t: 'Custo por cotação', v: por(bt.cotacoes), s: `${nf(bt.cotacoes)} ${bt.cotacoes === 1 ? 'cotação' : 'cotações'}` },
+    { t: 'Retorno', v: bt.vendas && investido ? `${nf(vendido / investido, 1)}x` : '—', s: bt.vendas ? `${brl(vendido)} vendido` : 'nenhuma venda ainda', dica: 'Valor vendido dividido pelo investido.' },
+  ] : null
 
   return (
     <div className="ta" style={{ opacity: loading ? 0.6 : 1 }}>
       {filtro}
+
+      {kpis && (
+        <section className="tp-panel ta-kpis" aria-label="Investimento">
+          {kpis.map(k => (
+            <div key={k.t} className="k">
+              <span className="t">{k.t}<Dica t={k.dica} /></span>
+              <span className="v">{k.v}</span>
+              <span className="s" title={k.s}>{k.s}</span>
+            </div>
+          ))}
+        </section>
+      )}
 
       {/* 1 · Funil */}
       <section className="tp-panel ta-sec" aria-labelledby="ta-funil">
@@ -367,6 +414,12 @@ const CSS = `
 .ta-head h2{display:flex;align-items:center}
 .ta-dica{margin-left:6px;color:var(--text-subtle);font-size:13px;font-weight:400;cursor:help}
 .ta-select{height:36px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:var(--tp-surface);color:var(--text-1);font:inherit;font-size:14px}
+.ta-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0}
+.ta-kpis .k{padding:18px 22px;display:flex;flex-direction:column;gap:6px;min-width:0;border-left:1px solid var(--border)}
+.ta-kpis .k:first-child{border-left:0}
+.ta-kpis .t{display:flex;align-items:center;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted)}
+.ta-kpis .v{font-size:24px;font-weight:700;letter-spacing:-.01em;color:var(--text-1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ta-kpis .s{font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ta-frs{display:grid;gap:6px}
 .ta-fx{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:26px;cursor:pointer;border-radius:8px}
 .ta-fx .band{height:58px;display:grid;place-content:center;text-align:center;color:#fff;background:color-mix(in srgb,var(--c) 84%,var(--bg-card));clip-path:polygon(var(--a) 0,calc(100% - var(--a)) 0,calc(100% - var(--b)) 100%,var(--b) 100%);transition:background .15s}
@@ -425,6 +478,9 @@ html.dark .ta-fx .s{color:color-mix(in srgb,var(--c) 45%,#fff)}
 @media (max-width:720px){
   .ta-sec{padding:16px}
   .ta-fx,.ta-fx-1v{grid-template-columns:1fr;gap:6px}
+  .ta-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ta-kpis .k{border-left:0;border-top:1px solid var(--border);padding:14px 16px}
+  .ta-kpis .v{font-size:20px}
   .ta-sr{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px}
   .ta-sr .sl{grid-column:1/-1}
   .ta-sr .sn,.ta-sr.hd span:first-child{display:none}
