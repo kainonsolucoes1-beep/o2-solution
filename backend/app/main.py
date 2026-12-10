@@ -48,6 +48,7 @@ from app.api import campanhas_routes
 from app.api import notificacoes_routes
 from app.api import emissao_routes
 from app.api import macro_routes
+from app.api import comissionamento_routes
 from app.api.auth_routes import get_current_user
 from app.api.leads_routes import _is_admin
 from app.sync_followize import start_sync_scheduler, start_token_refresh_scheduler, sync_leads_backfill
@@ -247,6 +248,7 @@ app.include_router(campanhas_routes.router)
 app.include_router(notificacoes_routes.router)
 app.include_router(emissao_routes.router)
 app.include_router(macro_routes.router)
+app.include_router(comissionamento_routes.router)
 app.include_router(scripts_routes.router)
 app.include_router(sugestoes_routes.router)
 
