@@ -547,10 +547,11 @@ export default function LeadsReport() {
   // comercial (ex: Julia) enxerga a carteira de toda a equipe 'usuario'
   // (visibilidade ampla, ver database.py) -- por isso também pode filtrar
   // por Operador, diferente de 'usuario' que só vê a própria carteira mesmo.
-  // filtro "Ponto de conversão": os sites ("Site ...", "www...." ou "....com.br") e as
+  // filtro "Ponto de conversão": os sites ("Site ...", "www...." ou "....com.br", também
+  // com sufixo do formulário, ex. "planoalicesaude.com.br | Cotação") e as
   // campanhas Meta ("Meta Alice - SP"...), sem repetir com maiúsculas diferentes
   const sitePoints = conversionPoints
-    .filter(p => /^(site|www\.|https?:\/\/|meta\s)/i.test(p.trim()) || /\.(com|net|org)(\.br)?\/?$/i.test(p.trim()))
+    .filter(p => /^(site|www\.|https?:\/\/|meta\s)/i.test(p.trim()) || /\.(com|net|org)(\.br)?\/?(\s*\|.*)?$/i.test(p.trim()))
     .filter((p, i, all) => all.findIndex(q => q.toLowerCase() === p.toLowerCase()) === i)
   const canFilterOperador = canViewAll || (me !== null && me.role === 'comercial')
 
