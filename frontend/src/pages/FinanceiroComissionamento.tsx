@@ -255,12 +255,13 @@ export default function FinanceiroComissionamento() {
                 </div>
               ) : grupos.length > 0 && (
                 <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 620 }}>
+                  <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 620, tableLayout: 'fixed' }}>
+                    <colgroup><col style={{ width: '24%' }} /><col style={{ width: '14%' }} /><col style={{ width: '14%' }} /><col style={{ width: '17%' }} /><col style={{ width: '17%' }} /><col style={{ width: '14%' }} /></colgroup>
                     <thead>
                       <tr>
                         <th style={th}>Operadora</th>
-                        <th style={{ ...th, textAlign: 'right' }}>Comissão</th>
-                        <th style={{ ...th, textAlign: 'right' }}>Vitalício</th>
+                        <th style={th}>Comissão</th>
+                        <th style={th}>Vitalício</th>
                         <th style={th}>Pagamento</th>
                         <th style={th}>Vale a partir de</th>
                         <th style={th}><span style={{ position: 'absolute', left: -9999 }}>Ações</span></th>
@@ -273,8 +274,8 @@ export default function FinanceiroComissionamento() {
                         return (
                           <tr key={g.op} style={{ background: on ? C.rowOn : undefined }}>
                             <td style={{ ...td, fontWeight: 600 }}>{g.op}</td>
-                            <td style={{ ...td, textAlign: 'right', fontWeight: 700, fontSize: 15 }}>{pct(v.comissao)}</td>
-                            <td style={{ ...td, textAlign: 'right', fontWeight: 600 }}>{pct(v.vitalicio)}</td>
+                            <td style={{ ...td, fontWeight: 700, fontSize: 15, fontVariantNumeric: 'tabular-nums' }}>{pct(v.comissao)}</td>
+                            <td style={{ ...td, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{pct(v.vitalicio)}</td>
                             <td style={td}>
                               <button onClick={() => abrir(g.op)} title="Ver divisão das parcelas"
                                 style={{ border: 0, background: 'none', padding: 0, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', color: 'var(--text-1)', textDecoration: 'underline dotted', textDecorationColor: 'var(--text-subtle)', textUnderlineOffset: 4, cursor: 'pointer' }}>
