@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.auth_routes import get_current_user
+from app.comissao_nomes import MODALIDADE_ALIASES, OPERADORA_ALIASES, PROMOTORA_ALIASES, resolver, unificar
 from app.database import get_db
 from app.models.comissao import ComissaoRegra
 from app.models.lead import Lead
@@ -52,10 +53,11 @@ def listar(current_user: User = Depends(get_current_user), db: Session = Depends
     da_planilha = {
         (p or "").strip() for (p,) in db.query(Lead.receita_promotora).filter(Lead.receita_promotora.isnot(None)).distinct()
     }
-    nomes = {n for n in da_planilha if n} | {r.promotora for r in regras}
+    # uma grafia por promotora ("VIVA SAUDE" e "Viva Saúde" sao a mesma); vale a da regra
+    nomes = unificar(da_planilha, preferidos=sorted({r.promotora for r in regras}))
     ultima = max(regras, key=lambda r: r.created_at or r.vigente_desde, default=None) if regras else None
     return {
-        "promotoras": sorted(nomes, key=str.casefold),
+        "promotoras": nomes,
         "operadoras": get_operadoras(db),
         "modalidades": MODALIDADES,
         "regras": [_out(r) for r in regras],
@@ -91,20 +93,24 @@ def salvar(body: RegraIn, current_user: User = Depends(get_current_user), db: Se
     """Cria uma regra nova. Mesma promotora/operadora/modalidade/data substitui a
     daquela data (corrigir um lancamento errado); data diferente vira historico."""
     _check(current_user)
-    if body.modalidade not in MODALIDADES:
+    modalidade = resolver(body.modalidade, MODALIDADES, MODALIDADE_ALIASES)
+    if not modalidade:
         raise HTTPException(status_code=400, detail="Modalidade inválida")
     if not 1 <= len(body.parcelas) <= MAX_PARCELAS or any(p < 0 for p in body.parcelas):
         raise HTTPException(status_code=400, detail=f"Informe de 1 a {MAX_PARCELAS} parcelas")
     if abs(sum(body.parcelas) - body.comissao) > Decimal("0.01"):
         raise HTTPException(status_code=400, detail="A soma das parcelas precisa ser igual à comissão")
 
-    promotora, operadora = body.promotora.strip(), body.operadora.strip()
+    # grafia diferente de um nome que ja existe vira o nome que ja existe
+    existentes = [p for (p,) in db.query(ComissaoRegra.promotora).distinct()]
+    promotora = resolver(body.promotora, existentes, PROMOTORA_ALIASES) or body.promotora.strip()
+    operadora = resolver(body.operadora, get_operadoras(db), OPERADORA_ALIASES) or body.operadora.strip()
     regra = db.query(ComissaoRegra).filter(
         ComissaoRegra.promotora == promotora, ComissaoRegra.operadora == operadora,
-        ComissaoRegra.modalidade == body.modalidade, ComissaoRegra.vigente_desde == body.vigente_desde,
+        ComissaoRegra.modalidade == modalidade, ComissaoRegra.vigente_desde == body.vigente_desde,
     ).first()
     if not regra:
-        regra = ComissaoRegra(promotora=promotora, operadora=operadora, modalidade=body.modalidade, vigente_desde=body.vigente_desde)
+        regra = ComissaoRegra(promotora=promotora, operadora=operadora, modalidade=modalidade, vigente_desde=body.vigente_desde)
         db.add(regra)
     regra.comissao = body.comissao
     regra.vitalicio = body.vitalicio
