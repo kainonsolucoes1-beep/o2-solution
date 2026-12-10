@@ -17,7 +17,8 @@ from app.security import can_see_financials
 
 router = APIRouter(prefix="/api/v1/comissionamento", tags=["comissionamento"])
 
-MODALIDADES = ["PF", "PME", "Adesão", "Odonto"]
+# as mesmas da janela "Enviar para emissao" -- o calculo casa pelo nome exato
+MODALIDADES = ["PF", "PME", "PJ", "Adesão", "Odonto", "Odonto PF", "Odonto PME", "Premiação"]
 MAX_PARCELAS = 12
 
 
@@ -59,6 +60,19 @@ def listar(current_user: User = Depends(get_current_user), db: Session = Depends
         "modalidades": MODALIDADES,
         "regras": [_out(r) for r in regras],
         "ultima_alteracao": {"por": ultima.updated_by, "em": ultima.created_at.isoformat() if ultima.created_at else None} if ultima else None,
+    }
+
+
+@router.get("/opcoes")
+def opcoes(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Pra janela "Enviar para emissao" (qualquer usuario): promotoras com regra
+    cadastrada e as combinacoes promotora|operadora|modalidade com regra vigente
+    hoje. Nao expoe os percentuais."""
+    hoje = date.today()
+    regras = db.query(ComissaoRegra.promotora, ComissaoRegra.operadora, ComissaoRegra.modalidade, ComissaoRegra.vigente_desde).all()
+    return {
+        "promotoras": sorted({r.promotora for r in regras}, key=str.casefold),
+        "combinacoes": sorted({f"{r.promotora}|{r.operadora}|{r.modalidade}" for r in regras if r.vigente_desde <= hoje}),
     }
 
 
