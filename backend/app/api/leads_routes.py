@@ -1112,6 +1112,8 @@ def update_lead_status(
         valor = body.valor_contrato if body.valor_contrato is not None else lead.value_potential
         obs = (body.observacao or "").strip() or None
         promotora = (body.promotora or "").strip()[:120] or None
+        if not promotora:  # obrigatoria desde 10/12/2026: o comissionamento casa por promotora
+            raise HTTPException(status_code=422, detail="Selecione a promotora da emissão")
         # dados do contrato: vao pro envio e, os que a ficha tambem tem, pro lead
         _lim = {"modalidade": 60, "razao_social": 255, "categoria": 255, "acomodacao": 20, "coparticipacao": 20, "reducao_carencia": 5}
         contrato = {k: (getattr(body, k) or "").strip()[:n] or None for k, n in _lim.items()}

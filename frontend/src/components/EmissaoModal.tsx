@@ -99,6 +99,7 @@ export default function EmissaoModal({ leadId, leadName, statusLabel, defaultVal
   const [observacao, setObservacao] = useState('')
   const [promotora, setPromotora] = useState('')
   const [promotoras, setPromotoras] = useState<string[]>([])
+  const [combinacoes, setCombinacoes] = useState<Set<string> | null>(null)
   const [modalidades, setModalidades] = useState<string[]>([])
   const [categorias, setCategorias] = useState<string[]>([])
   const [modalidade, setModalidade] = useState('')
@@ -113,7 +114,15 @@ export default function EmissaoModal({ leadId, leadName, statusLabel, defaultVal
     api.get<string[]>('/api/v1/leads/operadoras-emissao')
       .then(r => setOperadoras(r.data))
       .catch(() => setLoadError(true))
-    api.get<string[]>('/api/v1/macro/promotoras').then(r => setPromotoras(r.data)).catch(() => {})
+    // promotora: lista fechada, as cadastradas em Financeiro > Comissionamento (nome
+    // idêntico ao da regra). Enquanto não houver nenhuma regra, cai na lista antiga.
+    api.get<{ promotoras: string[]; combinacoes: string[] }>('/api/v1/comissionamento/opcoes')
+      .then(r => {
+        setCombinacoes(new Set(r.data.combinacoes))
+        if (r.data.promotoras.length) setPromotoras(r.data.promotoras)
+        else api.get<string[]>('/api/v1/macro/promotoras').then(x => setPromotoras(x.data)).catch(() => {})
+      })
+      .catch(() => api.get<string[]>('/api/v1/macro/promotoras').then(x => setPromotoras(x.data)).catch(() => {}))
     api.get<string[]>('/api/v1/leads/modalidades').then(r => setModalidades(r.data)).catch(() => {})
     api.get<string[]>('/api/v1/leads/categorias').then(r => setCategorias(r.data)).catch(() => {})
     // pré-preenche com a ficha
@@ -138,10 +147,12 @@ export default function EmissaoModal({ leadId, leadName, statusLabel, defaultVal
   const docOk = doc.length === 11 || doc.length === 14
   const faltando = [
     !modalidade && 'modalidade', !docOk && 'CNPJ ou CPF', ehCnpj && !razaoSocial.trim() && 'razão social',
-    !operadora && 'operadora', !categoria.trim() && 'categoria', !acomodacao && 'acomodação',
+    !operadora && 'operadora', !promotora && 'promotora', !categoria.trim() && 'categoria', !acomodacao && 'acomodação',
     !coparticipacao && 'coparticipação', !carencia && 'redução de carências', !valor.trim() && 'valor',
   ].filter(Boolean) as string[]
   const canConfirm = faltando.length === 0 && !saving
+  const semRegra = !!(combinacoes && combinacoes.size > 0 && promotora && operadora && modalidade
+    && !combinacoes.has(`${promotora}|${operadora}|${modalidade}`))
   const opcoesModalidade = modalidade && !modalidades.includes(modalidade) ? [...modalidades, modalidade] : modalidades
 
   return (
@@ -186,6 +197,13 @@ export default function EmissaoModal({ leadId, leadName, statusLabel, defaultVal
           extra={loadError && <p style={{ gridColumn: '1 / -1', margin: 0, fontSize: 12.5, color: '#DC2626' }}>Não foi possível carregar as operadoras.</p>}
         />
 
+        <Acordeao label="Promotora" value={promotora} onChange={setPromotora} options={promotoras} placeholder="Selecione a promotora" />
+        {semRegra && (
+          <p style={{ margin: '-8px 0 0', padding: '9px 12px', borderRadius: 10, background: 'rgba(245,158,11,0.12)', color: 'var(--text-2)', fontSize: 12.5, lineHeight: 1.5 }}>
+            Sem regra de comissão para <b>{promotora} · {operadora} · {modalidade}</b>. O envio segue, mas a comissão não será calculada até a regra ser cadastrada.
+          </p>
+        )}
+
         <div>
           <span style={labelStyle}>Categoria <Req /></span>
           <Combobox value={categoria} onChange={setCategoria} options={categorias} placeholder="Ex.: nome do plano / produto" />
@@ -199,12 +217,6 @@ export default function EmissaoModal({ leadId, leadName, statusLabel, defaultVal
           <label htmlFor="emissao-valor" style={labelStyle}>Valor do contrato <Req /></label>
           <div id="emissao-valor"><CurrencyInput value={valor} onChange={setValor} width={200} /></div>
           <p style={hintStyle}>Já vem com o valor da cotação. Ajuste se o contrato fechou diferente.</p>
-        </div>
-
-        <div>
-          <span style={labelStyle}>Promotora <span style={{ fontWeight: 500, color: 'var(--text-subtle)' }}>(opcional)</span></span>
-          <Combobox value={promotora} onChange={setPromotora} options={promotoras} placeholder="Ex.: Bliss, Multinotas" />
-          <p style={hintStyle}>Quem intermedeia o contrato. Pode ser preenchida depois, reabrindo esta janela.</p>
         </div>
 
         <div>
