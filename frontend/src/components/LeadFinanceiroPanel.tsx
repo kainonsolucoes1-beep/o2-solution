@@ -9,6 +9,7 @@ import FieldLabel from './FieldLabel'
 import Pill from './Pill'
 import EditInput from './EditInput'
 import Combobox from './Combobox'
+import LeadComissaoBloco from './LeadComissaoBloco'
 
 interface ParcelaItem {
   id: string
@@ -327,6 +328,7 @@ export default function LeadFinanceiroPanel({
             <div style={{ height: 1, background: 'var(--border)', marginTop: 14 }} />
           </div>
         )}
+        <LeadComissaoBloco leadId={leadId} refreshKey={`${data?.receita_real_recebida}|${data?.parcelas.length}|${emissaoLabel}`} />
         {collapsed ? (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <span style={{ fontSize: 12.5, color: 'var(--text-subtle)' }}>Nenhuma receita registrada ainda</span>

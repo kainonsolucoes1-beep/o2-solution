@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.auth_routes import get_current_user
+from app.comissao_calc import calcular
 from app.comissao_nomes import MODALIDADE_ALIASES, OPERADORA_ALIASES, PROMOTORA_ALIASES, resolver, unificar
 from app.database import get_db
 from app.models.comissao import ComissaoRegra
@@ -130,3 +131,13 @@ def excluir(regra_id: str, current_user: User = Depends(get_current_user), db: S
     db.delete(regra)
     db.commit()
     return {"ok": True}
+
+
+@router.get("/lead/{lead_id}")
+def comissao_do_lead(lead_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Comissao prevista do contrato do lead (card Receita da ficha). None = sem dados de venda."""
+    _check(current_user)
+    lead = db.query(Lead).filter(Lead.id == lead_id).first()
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead não encontrado")
+    return calcular(db, lead)
