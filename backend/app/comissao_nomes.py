@@ -12,9 +12,13 @@ import unicodedata
 
 PROMOTORA_ALIASES = {
     "vidasaude": "vivasaude",
-    "multinotasndi": "multinotasnotredame",
-    "multinotasgndi": "multinotasnotredame",
-    "multinotasnotredameintermedica": "multinotasnotredame",
+    # Multinotas Hapvida/NDI = Multinotas NotreDame (confirmado em 10/12/2026)
+    "multinotasndi": "multinotashapvidandi",
+    "multinotasgndi": "multinotashapvidandi",
+    "multinotasnotredame": "multinotashapvidandi",
+    "multinotasnotredameintermedica": "multinotashapvidandi",
+    "multinotashapvida": "multinotashapvidandi",
+    "multinotashapvidanotredame": "multinotashapvidandi",
 }
 
 OPERADORA_ALIASES = {
