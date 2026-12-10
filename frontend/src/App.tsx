@@ -18,6 +18,7 @@ import Telefonia from './pages/Telefonia'
 import KPIs from './pages/KPIs'
 import Financeiro from './pages/Financeiro'
 import FinanceiroMetas from './pages/FinanceiroMetas'
+import FinanceiroComissionamento from './pages/FinanceiroComissionamento'
 import FinanceiroTrafego from './pages/FinanceiroTrafego'
 import Macro from './pages/Macro'
 import GestaoComercial from './pages/GestaoComercial'
@@ -140,6 +141,7 @@ export default function App() {
           <Route path="/financeiro" element={<Navigate to="/financeiro/visao-geral" replace />} />
           <Route path="/financeiro/visao-geral" element={<Financeiro />} />
           <Route path="/financeiro/metas" element={<FinanceiroMetas />} />
+          <Route path="/financeiro/comissionamento" element={<FinanceiroComissionamento />} />
           <Route path="/financeiro/trafego" element={<FinanceiroTrafego />} />
           <Route path="/financeiro/macro" element={<Macro />} />
           <Route path="/gestao-comercial" element={<GestaoComercial />} />

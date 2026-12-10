@@ -86,6 +86,7 @@ const FINANCEIRO_CHILDREN = [
   { to: '/financeiro/visao-geral', label: 'Visão Geral' },
   { to: '/financeiro/macro',       label: 'Macro' },
   { to: '/financeiro/metas',       label: 'Metas Mensais' },
+  { to: '/financeiro/comissionamento', label: 'Comissionamento' },
   // Tráfego pago oculto do menu (2026-11-19); rota continua existindo
 ]
 
