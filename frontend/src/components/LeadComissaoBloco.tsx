@@ -10,6 +10,8 @@ interface Comissao {
 }
 
 const pct = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
+const ROW: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto 64px', alignItems: 'center', gap: 8, padding: '7px 0', borderTop: '1px solid var(--border)', fontSize: 12.5 }
+const PILL: React.CSSProperties = { fontSize: 10.5, fontWeight: 700, borderRadius: 999, padding: '2px 0', textAlign: 'center', whiteSpace: 'nowrap' }
 const cap: React.CSSProperties = { fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-3b)' }
 
 // Comissão prevista do contrato (Financeiro > Comissionamento): valor do contrato x %
@@ -44,7 +46,7 @@ export default function LeadComissaoBloco({ leadId, refreshKey }: { leadId: stri
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
         <span style={cap}>Comissão prevista</span>
-        <span style={{ fontSize: 11.5, color: 'var(--text-muted)', textAlign: 'right' }}>{c.regra.promotora} · {pct(c.regra.comissao)}</span>
+        <span style={{ fontSize: 11.5, color: 'var(--text-muted)', textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{c.regra.promotora} · {pct(c.regra.comissao)}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4 }}>
         <span style={{ fontSize: 19, fontWeight: 700, color: 'var(--text-1)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em' }}>{fmtBRL(c.total ?? 0)}</span>
@@ -55,22 +57,23 @@ export default function LeadComissaoBloco({ leadId, refreshKey }: { leadId: stri
           const ok = p.status === 'recebida'
           const difere = p.planilha_valor != null && Math.abs(p.planilha_valor - p.valor) > 0.01
           return (
-            <div key={p.numero} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto auto', alignItems: 'center', gap: 10, padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 12.5 }}>
-              <span style={{ color: 'var(--text-2)' }}>{p.numero}º mês pago <span style={{ color: 'var(--text-subtle)' }}>· {pct(p.pct)}</span></span>
-              <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: 'var(--text-1)' }}>
+            <div key={p.numero} style={ROW} title={`${p.numero}º mês pago pelo cliente`}>
+              <span style={{ color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{p.numero}º mês <span style={{ color: 'var(--text-subtle)' }}>· {pct(p.pct)}</span></span>
+              <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: 'var(--text-1)', whiteSpace: 'nowrap' }}>
                 {fmtBRL(p.valor)}
                 {difere && <span title="Valor diferente na planilha" style={{ display: 'block', fontSize: 10.5, fontWeight: 500, color: 'var(--warning)' }}>planilha {fmtBRL(p.planilha_valor!)}</span>}
               </span>
-              <span style={{ fontSize: 10.5, fontWeight: 700, borderRadius: 999, padding: '2px 8px', background: ok ? 'var(--success-weak)' : 'var(--bg-subtle)', color: ok ? 'var(--success)' : 'var(--text-muted)' }}>
+              <span style={{ ...PILL, background: ok ? 'var(--success-weak)' : 'var(--bg-subtle)', color: ok ? 'var(--success)' : 'var(--text-muted)' }}>
                 {ok ? 'Recebida' : 'Prevista'}
               </span>
             </div>
           )
         })}
         {(c.regra.vitalicio ?? 0) > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 12.5, color: 'var(--text-muted)' }}>
-            <span>Vitalício do {c.vitalicio_a_partir}º mês em diante · {pct(c.regra.vitalicio)}</span>
-            <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: 'var(--text-2)' }}>{fmtBRL(c.vitalicio_mensal ?? 0)}/mês</span>
+          <div style={ROW} title={`Todo mês, do ${c.vitalicio_a_partir}º mês pago em diante, enquanto o contrato estiver ativo`}>
+            <span style={{ color: 'var(--text-2)', whiteSpace: 'nowrap' }}>Vitalício <span style={{ color: 'var(--text-subtle)' }}>· {pct(c.regra.vitalicio)}</span></span>
+            <span style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: 'var(--text-1)', whiteSpace: 'nowrap' }}>{fmtBRL(c.vitalicio_mensal ?? 0)}<span style={{ fontWeight: 500, color: 'var(--text-muted)' }}>/mês</span></span>
+            <span style={{ ...PILL, background: 'var(--bg-subtle)', color: 'var(--text-muted)' }}>{c.vitalicio_a_partir}º mês+</span>
           </div>
         )}
       </div>
